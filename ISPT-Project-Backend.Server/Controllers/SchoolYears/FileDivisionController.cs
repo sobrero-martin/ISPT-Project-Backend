@@ -33,7 +33,7 @@ namespace ISPT_Project_Backend.Server.Controllers
         }
 
         [HttpGet("school-year/{schoolYearId:long}/inscription-requests")]
-        [Authorize(Roles = "Preceptor")]
+        [Authorize(Roles = "Preceptor,Directivo")]
         public async Task<ActionResult<ResponseDTO<List<InscriptionRequestDTO>>>> GetInscriptionRequests(long schoolYearId)
         {
             var response = await fileDivisionRepository.GetInscriptionRequests(schoolYearId);
@@ -41,7 +41,7 @@ namespace ISPT_Project_Backend.Server.Controllers
         }
 
         [HttpPut("school-year/{schoolYearId:long}/inscription-requests")]
-        [Authorize(Roles = "Preceptor")]
+        [Authorize(Roles = "Preceptor,Directivo")]
         public async Task<ActionResult<ResponseDTO<string>>> ReviewInscriptionRequests(long schoolYearId, [FromBody] ReviewInscriptionRequestsDTO review)
         {
             var response = await fileDivisionRepository.ReviewInscriptionRequests(schoolYearId, review);

@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace BD.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261125153908_test")]
-    partial class test
+    [Migration("20261126155737_newBD")]
+    partial class newBD
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1302,28 +1302,28 @@ namespace BD.Migrations
                         },
                         new
                         {
-                            Id = "478567d6-9e39-411b-b224-0878b92d2b1d",
+                            Id = "02b424eb-aed8-4139-b363-96fc47858fcb",
                             ConcurrencyStamp = "2",
                             Name = "Preceptor",
                             NormalizedName = "PRECEPTOR"
                         },
                         new
                         {
-                            Id = "eaa95748-3564-4bb8-9116-4ba8ce91cfc5",
+                            Id = "d7294fa3-a681-4781-8f30-f03200480990",
                             ConcurrencyStamp = "3",
                             Name = "Preceptor_Auxiliar",
                             NormalizedName = "PRECEPTOR_AUXILIAR"
                         },
                         new
                         {
-                            Id = "a27546a7-81d4-4b47-aa97-8da27cbaeab6",
+                            Id = "2d414aea-9d63-4992-a3ed-761573cde3e8",
                             ConcurrencyStamp = "4",
                             Name = "Docente",
                             NormalizedName = "DOCENTE"
                         },
                         new
                         {
-                            Id = "01c4242b-474a-40cc-ada0-81bf7686f59c",
+                            Id = "9ba7745d-3260-475a-b918-fb6a75cc04be",
                             ConcurrencyStamp = "5",
                             Name = "Estudiante",
                             NormalizedName = "ESTUDIANTE"
@@ -1423,15 +1423,15 @@ namespace BD.Migrations
                         {
                             Id = "ae65a54a-aab5-4d0c-aa17-554334b49e8c",
                             AccessFailedCount = 0,
-                            ConcurrencyStamp = "acdbc455-5532-43e0-b5b8-06628faa0f84",
+                            ConcurrencyStamp = "94354517-a8af-4c74-b4f7-e0d5e12d50b8",
                             Email = "",
                             EmailConfirmed = true,
                             LockoutEnabled = false,
                             NormalizedEmail = "",
                             NormalizedUserName = "SUPERADMINISPT-2026",
-                            PasswordHash = "AQAAAAIAAYagAAAAEMX31fhcPcxMMBJjymfP+kxkKMeG1x++F8hqIOWtPE4pNMwVYRi++MRih8WoHZOv8w==",
+                            PasswordHash = "AQAAAAIAAYagAAAAEDF9EI5ff6LHmDTCsmdOiSmK5oiB39elCndJGJ0R7pcbJJzD2QlDJkTjAvBcYjTy2w==",
                             PhoneNumberConfirmed = false,
-                            SecurityStamp = "d85cded5-292b-44a6-b93c-2fa9882eda5e",
+                            SecurityStamp = "6c7d692e-5b9e-4ed2-871c-74bff204db09",
                             TwoFactorEnabled = false,
                             UserName = "SuperadminISPT-2026"
                         });

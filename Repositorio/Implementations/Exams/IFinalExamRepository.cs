@@ -8,10 +8,15 @@ namespace Repositorio.Implementations.Exams
 {
     public interface IFinalExamRepository
     {
-        Task<ResponseDTO<List<FinalExamDTO>>> GetFull();
-        Task<ResponseDTO<FinalExamPostDTO>> GetFinalExamById(long id);
+        Task<ResponseDTO<List<FinalExamDTO>>> GetFull(long? teacherPersonId = null);
+        Task<ResponseDTO<FinalExamPostDTO>> GetFinalExamById(long id, long? teacherPersonId = null);
         Task<ResponseDTO<string>> Post(FinalExamPostDTO exam);
         Task<ResponseDTO<string>> Edit(FinalExamPostDTO exam);
         Task<ResponseDTO<string>> Delete(long id);
+        Task<ResponseDTO<List<StudentFinalExamOptionDTO>>> GetStudentOptions(long fileDivisionId, long studentPersonId);
+        Task<ResponseDTO<string>> RegisterStudent(long finalExamId, long fileDivisionId, long studentPersonId);
+        Task<ResponseDTO<string>> CancelStudentRegistration(long finalExamId, long fileDivisionId, long studentPersonId);
+        Task<ResponseDTO<List<FinalExamStudentGradeDTO>>> GetRegisteredStudents(long finalExamId, long? teacherPersonId = null);
+        Task<ResponseDTO<string>> SaveStudentGrade(long finalExamId, long fileDivisionId, int? grade, long teacherPersonId);
     }
 }

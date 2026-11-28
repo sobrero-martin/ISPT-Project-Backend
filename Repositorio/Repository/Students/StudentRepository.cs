@@ -1,6 +1,7 @@
 using BD;
 using BD.Entidades;
 using DTO.DTOs.DTO_Response;
+using DTO.DTOs.ExamDTO;
 using DTO.DTOs.SchoolYearDTO;
 using DTO.DTOs.StudentsDTO;
 using DTO.ENUM;
@@ -161,6 +162,8 @@ public class StudentRepository : PersonRepository, IStudentRepository
                 {
                     fd.Id,
                     DivisionId = fd.DivisionId,
+                    fd.FileCurriculumId,
+                    SubjectId = fd.Division!.DivisionTemplate!.SubjectId,
                     fd.StudentFileSubjectStatus,
                     Subject = fd.Division!.DivisionTemplate!.Subject!.Name,
                     SchoolYear = fd.Division.SchoolYear!.SchoolYearNumber,
@@ -168,9 +171,58 @@ public class StudentRepository : PersonRepository, IStudentRepository
                 })
                 .ToListAsync();
 
+            var subjectIds = enrollments.Select(enrollment => enrollment.SubjectId).Distinct().ToList();
+            var finalExamGrades = await bbdd.FinalExamGrades
+                .AsNoTracking()
+                .Where(grade => grade.state
+                    && grade.FileDivision!.FileCurriculum.File.StudentId == personId
+                    && subjectIds.Contains(grade.FinalExam!.SubjectId))
+                .Select(grade => new
+                {
+                    grade.FileDivisionId,
+                    SubjectId = grade.FinalExam!.SubjectId,
+                    grade.FinalExamId,
+                    grade.Grade,
+                    grade.GradeState,
+                    SubjectName = grade.FinalExam!.Subject!.Name,
+                    Date = grade.FinalExam!.Date,
+                    grade.FinalExam.Time,
+                    Condition = grade.FileDivision!.StudentFileSubjectStatus.ToString()
+                })
+                .ToListAsync();
+            var registrationsByEnrollment = finalExamGrades
+                .Where(grade => grade.Grade == null && grade.GradeState == EnumFinalGradeForIEFIandFExam.Pendiente)
+                .GroupBy(registration => registration.SubjectId)
+                .ToDictionary(group => group.Key, group => group.OrderBy(registration => registration.Date).First());
+            var latestFinalExamByEnrollment = finalExamGrades
+                .Where(grade => grade.GradeState != EnumFinalGradeForIEFIandFExam.Pendiente
+                    || (grade.Grade.HasValue && grade.Grade.Value >= 1))
+                .GroupBy(grade => grade.SubjectId)
+                .ToDictionary(group => group.Key, group => group.OrderByDescending(grade => grade.Date).ThenByDescending(grade => grade.Time).First());
+            var finalExamIds = latestFinalExamByEnrollment.Values.Select(grade => grade.FinalExamId).Distinct().ToList();
+            var finalExamTribunals = await bbdd.FinalExamTribunals.AsNoTracking()
+                .Where(member => member.state && finalExamIds.Contains(member.FinalExamId))
+                .Include(member => member.Person)
+                .ToListAsync();
+            var tribunalsByExam = finalExamTribunals
+                .GroupBy(member => member.FinalExamId)
+                .ToDictionary(group => group.Key, group => group
+                    .OrderBy(member => member.FinalExamTribunalRole)
+                    .Select(member => new StudentFinalExamTribunalDTO
+                    {
+                        Position = member.FinalExamTribunalRole.ToString(),
+                        FullName = $"{member.Person.Firstname} {member.Person.Lastname}"
+                    }).ToList());
+
             var result = new List<StudentSubjectDTO>();
             foreach (var enrollment in enrollments)
             {
+                registrationsByEnrollment.TryGetValue(enrollment.SubjectId, out var finalExamRegistration);
+                latestFinalExamByEnrollment.TryGetValue(enrollment.SubjectId, out var lastFinalExam);
+                var passedFinalExam = lastFinalExam != null
+                    && lastFinalExam.GradeState != EnumFinalGradeForIEFIandFExam.NoAsistio
+                    && lastFinalExam.Grade.HasValue
+                    && lastFinalExam.Grade.Value >= 4;
                 var grades = await bbdd.Set<Grade>()
                     .AsNoTracking()
                     .Where(g => g.FileDivisionId == enrollment.Id)
@@ -187,6 +239,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
                 {
                     FileDivisionId = enrollment.Id,
                     DivisionId = enrollment.DivisionId,
+                    SubjectId = enrollment.SubjectId,
                     Subject = enrollment.Subject,
                     SchoolYear = enrollment.SchoolYear,
                     Division = enrollment.Division,
@@ -195,7 +248,32 @@ public class StudentRepository : PersonRepository, IStudentRepository
                         ? null
                         : Math.Round(attendance.Count(status => status == EnumAttendanceStatus.Presente) * 100d
                             / attendance.Count(status => status != EnumAttendanceStatus.Pendiente), 2),
-                    Status = enrollment.StudentFileSubjectStatus.ToString()
+                    Status = passedFinalExam
+                        ? EnumStudentFileSubjectStatus.Aprobado.ToString()
+                        : enrollment.StudentFileSubjectStatus.ToString(),
+                    HasFinalExamRegistration = finalExamRegistration != null,
+                    RegisteredFinalExamDate = finalExamRegistration?.Date,
+                    RegisteredFinalExamTime = finalExamRegistration?.Time,
+                    LastFinalExam = lastFinalExam == null ? null : new StudentLastFinalExamDTO
+                    {
+                        SubjectName = lastFinalExam.SubjectName,
+                        Condition = passedFinalExam
+                            ? EnumStudentFileSubjectStatus.Aprobado.ToString()
+                            : lastFinalExam.Condition,
+                        Grade = lastFinalExam.Grade,
+                        Result = lastFinalExam.GradeState == EnumFinalGradeForIEFIandFExam.NoAsistio
+                            ? "Ausente"
+                            : lastFinalExam.Grade.HasValue && lastFinalExam.Grade.Value >= 1
+                                ? lastFinalExam.Grade.Value >= 4 ? "Aprobado" : "Desaprobado"
+                                : lastFinalExam.GradeState == EnumFinalGradeForIEFIandFExam.Pendiente
+                                    ? "Por rendir"
+                                    : "Desaprobado",
+                        Date = lastFinalExam.Date,
+                        Time = lastFinalExam.Time,
+                        Tribunal = tribunalsByExam.TryGetValue(lastFinalExam.FinalExamId, out var tribunal)
+                            ? tribunal
+                            : []
+                    }
                 });
             }
 

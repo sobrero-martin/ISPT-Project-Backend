@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace BD.Migrations
 {
     /// <inheritdoc />
-    public partial class test : Migration
+    public partial class newBD : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -1075,17 +1075,17 @@ namespace BD.Migrations
                 columns: new[] { "Id", "ConcurrencyStamp", "Name", "NormalizedName" },
                 values: new object[,]
                 {
-                    { "01c4242b-474a-40cc-ada0-81bf7686f59c", "5", "Estudiante", "ESTUDIANTE" },
-                    { "478567d6-9e39-411b-b224-0878b92d2b1d", "2", "Preceptor", "PRECEPTOR" },
-                    { "a27546a7-81d4-4b47-aa97-8da27cbaeab6", "4", "Docente", "DOCENTE" },
-                    { "eaa95748-3564-4bb8-9116-4ba8ce91cfc5", "3", "Preceptor_Auxiliar", "PRECEPTOR_AUXILIAR" },
+                    { "02b424eb-aed8-4139-b363-96fc47858fcb", "2", "Preceptor", "PRECEPTOR" },
+                    { "2d414aea-9d63-4992-a3ed-761573cde3e8", "4", "Docente", "DOCENTE" },
+                    { "9ba7745d-3260-475a-b918-fb6a75cc04be", "5", "Estudiante", "ESTUDIANTE" },
+                    { "d7294fa3-a681-4781-8f30-f03200480990", "3", "Preceptor_Auxiliar", "PRECEPTOR_AUXILIAR" },
                     { "rol-directivo-id", "1", "Directivo", "DIRECTIVO" }
                 });
 
             migrationBuilder.InsertData(
                 table: "AspNetUsers",
                 columns: new[] { "Id", "AccessFailedCount", "ConcurrencyStamp", "Email", "EmailConfirmed", "LockoutEnabled", "LockoutEnd", "NormalizedEmail", "NormalizedUserName", "PasswordHash", "PhoneNumber", "PhoneNumberConfirmed", "SecurityStamp", "TwoFactorEnabled", "UserName" },
-                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "acdbc455-5532-43e0-b5b8-06628faa0f84", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAEMX31fhcPcxMMBJjymfP+kxkKMeG1x++F8hqIOWtPE4pNMwVYRi++MRih8WoHZOv8w==", null, false, "d85cded5-292b-44a6-b93c-2fa9882eda5e", false, "SuperadminISPT-2026" });
+                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "94354517-a8af-4c74-b4f7-e0d5e12d50b8", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAEDF9EI5ff6LHmDTCsmdOiSmK5oiB39elCndJGJ0R7pcbJJzD2QlDJkTjAvBcYjTy2w==", null, false, "6c7d692e-5b9e-4ed2-871c-74bff204db09", false, "SuperadminISPT-2026" });
 
             migrationBuilder.InsertData(
                 table: "AspNetUserRoles",

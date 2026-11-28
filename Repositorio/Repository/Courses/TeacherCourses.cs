@@ -1,5 +1,6 @@
 using BD;
 using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.CoursesDTO;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.SchoolYearDTO;
@@ -95,14 +96,38 @@ public class TeacherCourses : ITeacherCourses
             var gradesForAllExams = exams.Select(examId => studentGrades.FirstOrDefault(g => g.DivisionExamId == examId)?.GradeNumber).ToList();
 
             enrollment.StudentFileSubjectStatus = enoughAttendance && hasAllGrades && gradesForAllExams.All(g => g >= 7)
-                ? DTO.ENUM.EnumStudentFileSubjectStatus.Aprobado
+                ? DTO.ENUM.EnumStudentFileSubjectStatus.Promocional
                 : enoughAttendance && hasAllGrades && gradesForAllExams.All(g => g >= 4)
                     ? DTO.ENUM.EnumStudentFileSubjectStatus.Regular
                     : DTO.ENUM.EnumStudentFileSubjectStatus.Libre;
             enrollment.StudentSubjectDateExpiration = enrollment.StudentFileSubjectStatus is DTO.ENUM.EnumStudentFileSubjectStatus.Regular
-                or DTO.ENUM.EnumStudentFileSubjectStatus.Aprobado
+                or DTO.ENUM.EnumStudentFileSubjectStatus.Promocional
                 ? expirationDate
                 : null;
+        }
+
+        var promotedEnrollmentIds = enrollments
+            .Where(enrollment => enrollment.StudentFileSubjectStatus == DTO.ENUM.EnumStudentFileSubjectStatus.Promocional)
+            .Select(enrollment => enrollment.Id)
+            .ToList();
+
+        if (promotedEnrollmentIds.Count > 0)
+        {
+            var iefi = await bbdd.IEFIs.FirstOrDefaultAsync(item => item.DivisionId == divisionId && item.state);
+            if (iefi == null)
+            {
+                iefi = new IEFI { DivisionId = divisionId, Date = DateTime.Today, Time = TimeOnly.MinValue };
+                bbdd.IEFIs.Add(iefi);
+                await bbdd.SaveChangesAsync();
+            }
+
+            var alreadyRegisteredIds = await bbdd.IEFIGrades
+                .Where(grade => grade.IEFIId == iefi.Id && promotedEnrollmentIds.Contains(grade.FileDivisionId))
+                .Select(grade => grade.FileDivisionId)
+                .ToListAsync();
+            bbdd.IEFIGrades.AddRange(promotedEnrollmentIds
+                .Except(alreadyRegisteredIds)
+                .Select(fileDivisionId => new IEFIGrade { IEFIId = iefi.Id, FileDivisionId = fileDivisionId }));
         }
 
         division.DivisionState = "Closed";

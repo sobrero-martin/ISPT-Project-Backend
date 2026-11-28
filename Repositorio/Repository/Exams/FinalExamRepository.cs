@@ -14,21 +14,418 @@ namespace Repositorio.Repository.Exams
     {
         private readonly AppDbContext context;
 
+        private static int GetMonthIndex(DateTime date) => date.Year * 12 + date.Month;
+
+        private static HashSet<long> GetNextTurnExamIds(IEnumerable<FinalExam> exams, DateTime latestGradedExamDate)
+        {
+            var firstAvailableMonth = GetMonthIndex(latestGradedExamDate) + 2;
+            var firstScheduledMonth = exams
+                .Select(exam => GetMonthIndex(exam.Date))
+                .Where(month => month >= firstAvailableMonth)
+                .DefaultIfEmpty(-1)
+                .Min();
+
+            return firstScheduledMonth < 0
+                ? new HashSet<long>()
+                : exams
+                    .Where(exam => GetMonthIndex(exam.Date) == firstScheduledMonth
+                        || GetMonthIndex(exam.Date) == firstScheduledMonth + 1)
+                    .Select(exam => exam.Id)
+                    .ToHashSet();
+        }
+
         public FinalExamRepository(AppDbContext context)
         {
             this.context = context;
         }
 
-        public async Task<ResponseDTO<List<FinalExamDTO>>> GetFull()
+        public async Task<ResponseDTO<List<FinalExamStudentGradeDTO>>> GetRegisteredStudents(long finalExamId, long? teacherPersonId = null)
         {
             try
             {
-                var exams = await context.Set<FinalExam>()
+                var exam = await context.FinalExams.AsNoTracking()
+                    .Where(item => item.Id == finalExamId && item.state)
+                    .Select(item => new { item.Id, item.Date })
+                    .FirstOrDefaultAsync();
+
+                if (exam == null)
+                    return new ResponseDTO<List<FinalExamStudentGradeDTO>>
+                    {
+                        StatusCode = HttpStatusCode.NotFound,
+                        Message = "No se encontró la mesa de examen.",
+                        Object = null
+                    };
+
+                var teacherRole = teacherPersonId.HasValue
+                    ? await context.FinalExamTribunals.AsNoTracking()
+                        .Where(member => member.FinalExamId == finalExamId && member.PersonId == teacherPersonId.Value && member.state)
+                        .Select(member => (EnumFinalExamTribunalRole?)member.FinalExamTribunalRole)
+                        .FirstOrDefaultAsync()
+                    : null;
+                if (teacherPersonId.HasValue && !teacherRole.HasValue)
+                    return new ResponseDTO<List<FinalExamStudentGradeDTO>>
+                    {
+                        StatusCode = HttpStatusCode.Forbidden,
+                        Message = "No estás asignado al tribunal de esta mesa.",
+                        Object = null
+                    };
+                var canEditGrade = teacherRole == EnumFinalExamTribunalRole.Titular;
+
+                var students = await context.FinalExamGrades.AsNoTracking()
+                    .Where(grade => grade.FinalExamId == finalExamId && grade.state)
+                    .OrderBy(grade => grade.FileDivision!.FileCurriculum.File.Code)
+                    .Select(grade => new FinalExamStudentGradeDTO
+                    {
+                        FileDivisionId = grade.FileDivisionId,
+                        FileCode = grade.FileDivision!.FileCurriculum.File.Code,
+                        StudentName = $"{grade.FileDivision.FileCurriculum.File.Student.Firstname} {grade.FileDivision.FileCurriculum.File.Student.Lastname}",
+                        Condition = grade.FileDivision.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Regular
+                            && grade.FileDivision.StudentSubjectDateExpiration.HasValue
+                            && grade.FileDivision.StudentSubjectDateExpiration.Value.Date < exam.Date.Date
+                                ? EnumStudentFileSubjectStatus.Libre.ToString()
+                                : grade.FileDivision.StudentFileSubjectStatus.ToString(),
+                        Grade = grade.Grade,
+                        Result = grade.GradeState == EnumFinalGradeForIEFIandFExam.NoAsistio
+                            ? "Ausente"
+                            : grade.Grade.HasValue && grade.Grade.Value >= 1
+                                ? grade.Grade.Value >= 4 ? "Aprobado" : "Desaprobado"
+                                : grade.GradeState == EnumFinalGradeForIEFIandFExam.Pendiente
+                                    ? "Por rendir"
+                                    : "Desaprobado",
+                        CanEditGrade = canEditGrade
+                    })
+                    .ToListAsync();
+
+                return new ResponseDTO<List<FinalExamStudentGradeDTO>>
+                {
+                    StatusCode = HttpStatusCode.OK,
+                    Message = "Estudiantes inscriptos a la mesa obtenidos con éxito.",
+                    Object = students
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error al obtener estudiantes inscriptos a la mesa: {ex.Message}");
+                return new ResponseDTO<List<FinalExamStudentGradeDTO>>
+                {
+                    StatusCode = HttpStatusCode.InternalServerError,
+                    Message = "No se pudieron obtener los estudiantes de la mesa.",
+                    Object = null
+                };
+            }
+        }
+
+        public async Task<ResponseDTO<string>> SaveStudentGrade(long finalExamId, long fileDivisionId, int? grade, long teacherPersonId)
+        {
+            try
+            {
+                if (!await context.FinalExamTribunals.AnyAsync(member => member.FinalExamId == finalExamId
+                    && member.PersonId == teacherPersonId
+                    && member.FinalExamTribunalRole == EnumFinalExamTribunalRole.Titular
+                    && member.state))
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.Forbidden,
+                        Message = "Solo el docente titular puede cargar las notas de esta mesa.",
+                        Object = null
+                    };
+
+                if (grade.HasValue && (grade.Value < 1 || grade.Value > 10))
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.BadRequest,
+                        Message = "La nota debe estar entre 1 y 10.",
+                        Object = null
+                    };
+
+                var registration = await context.FinalExamGrades
+                    .Include(item => item.FileDivision)
+                    .ThenInclude(fileDivision => fileDivision!.FileCurriculum)
+                    .ThenInclude(fileCurriculum => fileCurriculum.File)
+                    .Include(item => item.FinalExam)
+                    .FirstOrDefaultAsync(item => item.FinalExamId == finalExamId
+                        && item.FileDivisionId == fileDivisionId && item.state);
+                if (registration == null)
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.NotFound,
+                        Message = "El estudiante no está inscripto a esta mesa.",
+                        Object = null
+                    };
+
+                registration.Grade = grade;
+                registration.GradeState = grade == null
+                    ? EnumFinalGradeForIEFIandFExam.NoAsistio
+                    : grade.Value >= 4
+                        ? EnumFinalGradeForIEFIandFExam.Aprobado
+                        : EnumFinalGradeForIEFIandFExam.Desaprobado;
+
+                if (registration.GradeState == EnumFinalGradeForIEFIandFExam.Aprobado && registration.FileDivision?.FileCurriculum != null && registration.FinalExam != null)
+                {
+                    var fileId = registration.FileDivision.FileCurriculum.FileId;
+                    var subjectFileDivisions = await context.FileDivisions
+                        .Where(fileDivision => fileDivision.state
+                            && fileDivision.FileCurriculum.FileId == fileId
+                            && fileDivision.Division!.DivisionTemplate!.SubjectId == registration.FinalExam.SubjectId)
+                        .ToListAsync();
+                    foreach (var fileDivision in subjectFileDivisions)
+                    {
+                        fileDivision.StudentFileSubjectStatus = EnumStudentFileSubjectStatus.Aprobado;
+                        fileDivision.StudentSubjectDateExpiration = null;
+                    }
+                }
+
+                await context.SaveChangesAsync();
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.OK,
+                    Message = "Nota de mesa guardada con éxito.",
+                    Object = "Nota actualizada."
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error al guardar nota de mesa de examen: {ex.Message}");
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.InternalServerError,
+                    Message = "No se pudo guardar la nota de la mesa.",
+                    Object = null
+                };
+            }
+        }
+
+        public async Task<ResponseDTO<List<StudentFinalExamOptionDTO>>> GetStudentOptions(long fileDivisionId, long studentPersonId)
+        {
+            try
+            {
+                var enrollment = await context.FileDivisions.AsNoTracking()
+                    .Where(fd => fd.Id == fileDivisionId && fd.state
+                        && fd.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado
+                        && fd.FileCurriculum.File.StudentId == studentPersonId)
+                    .Select(fd => new
+                    {
+                        fd.FileCurriculumId,
+                        SubjectId = fd.Division!.DivisionTemplate!.SubjectId,
+                        fd.StudentFileSubjectStatus,
+                        fd.StudentSubjectDateExpiration
+                    })
+                    .FirstOrDefaultAsync();
+
+                if (enrollment == null)
+                    return new ResponseDTO<List<StudentFinalExamOptionDTO>>
+                    {
+                        StatusCode = HttpStatusCode.NotFound,
+                        Message = "No se encontró una inscripción aceptada a este espacio curricular.",
+                        Object = null
+                    };
+
+                var exams = await context.FinalExams.AsNoTracking()
+                    .Where(exam => exam.state && exam.SubjectId == enrollment.SubjectId)
+                    .Include(exam => exam.Subject)
+                    .ToListAsync();
+                var examIds = exams.Select(exam => exam.Id).ToList();
+                var registrations = await context.FinalExamGrades.AsNoTracking()
+                    .Where(grade => grade.state && examIds.Contains(grade.FinalExamId)
+                        && grade.FileDivision!.FileCurriculumId == enrollment.FileCurriculumId
+                        && grade.FinalExam!.SubjectId == enrollment.SubjectId
+                        && grade.Grade == null && grade.GradeState == EnumFinalGradeForIEFIandFExam.Pendiente)
+                    .Select(grade => new { grade.FinalExamId, grade.FileDivisionId })
+                    .ToListAsync();
+                var activeRegistration = registrations.FirstOrDefault();
+                var now = DateTime.Now;
+                var latestGradedExam = await context.FinalExamGrades.AsNoTracking()
+                    .Where(grade => grade.state
+                        && grade.FileDivision!.FileCurriculumId == enrollment.FileCurriculumId
+                        && grade.FinalExam!.SubjectId == enrollment.SubjectId
+                        && grade.GradeState != EnumFinalGradeForIEFIandFExam.Pendiente)
+                    .OrderByDescending(grade => grade.FinalExam!.Date)
+                    .ThenByDescending(grade => grade.FinalExam!.Time)
+                    .Select(grade => new { grade.FinalExam!.Date, grade.FinalExam.Time })
+                    .FirstOrDefaultAsync();
+                var upcomingExams = exams.Where(exam => exam.Date.Date > now.Date
+                        || (exam.Date.Date == now.Date && exam.Time > TimeOnly.FromDateTime(now))
+                        || activeRegistration?.FinalExamId == exam.Id)
+                    .OrderBy(exam => exam.Date).ThenBy(exam => exam.Time).ToList();
+                var nextTurnExamIds = latestGradedExam == null
+                    ? new HashSet<long>()
+                    : GetNextTurnExamIds(upcomingExams.Where(exam => exam.Date.Date > now.Date
+                        || (exam.Date.Date == now.Date && exam.Time > TimeOnly.FromDateTime(now))), latestGradedExam.Date);
+                var visibleExamIds = upcomingExams.Select(exam => exam.Id).ToHashSet();
+
+                var tribunals = await context.FinalExamTribunals.AsNoTracking()
+                    .Where(member => visibleExamIds.Contains(member.FinalExamId) && member.state)
+                    .Include(member => member.Person)
+                    .ToListAsync();
+
+                var options = exams.Where(exam => visibleExamIds.Contains(exam.Id)).Select(exam => new StudentFinalExamOptionDTO
+                {
+                    Id = exam.Id,
+                    SubjectId = exam.SubjectId,
+                    SubjectName = exam.Subject!.Name,
+                    Date = exam.Date,
+                    Time = exam.Time,
+                    StudentCondition = enrollment.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Regular
+                        && enrollment.StudentSubjectDateExpiration.HasValue
+                        && enrollment.StudentSubjectDateExpiration.Value.Date < exam.Date.Date
+                            ? EnumStudentFileSubjectStatus.Libre.ToString()
+                            : enrollment.StudentFileSubjectStatus.ToString(),
+                    IsRegistered = activeRegistration?.FinalExamId == exam.Id,
+                    RegisteredFileDivisionId = activeRegistration?.FinalExamId == exam.Id ? activeRegistration.FileDivisionId : null,
+                    IsBlockedByAnotherTurn = (activeRegistration != null && activeRegistration.FinalExamId != exam.Id)
+                        || (latestGradedExam != null && exam.Id != activeRegistration?.FinalExamId && !nextTurnExamIds.Contains(exam.Id)),
+                    RegistrationBlockMessage = activeRegistration != null && activeRegistration.FinalExamId != exam.Id
+                        ? "Debés cancelar tu inscripción actual para elegir otro turno."
+                        : latestGradedExam != null && !nextTurnExamIds.Contains(exam.Id)
+                            ? "Ya rendiste este espacio curricular. Podrás inscribirte en el próximo turno disponible."
+                            : null,
+                    Tribunal = tribunals.Where(member => member.FinalExamId == exam.Id)
+                        .OrderBy(member => member.FinalExamTribunalRole)
+                        .Select(member => new StudentFinalExamTribunalDTO
+                        {
+                            Position = member.FinalExamTribunalRole.ToString(),
+                            FullName = $"{member.Person.Firstname} {member.Person.Lastname}"
+                        }).ToList()
+                }).OrderBy(option => option.Date).ThenBy(option => option.Time).ToList();
+
+                return new ResponseDTO<List<StudentFinalExamOptionDTO>>
+                {
+                    StatusCode = HttpStatusCode.OK,
+                    Message = "Fechas de examen disponibles obtenidas con éxito.",
+                    Object = options
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error al obtener fechas de examen del estudiante: {ex.Message}");
+                return new ResponseDTO<List<StudentFinalExamOptionDTO>>
+                {
+                    StatusCode = HttpStatusCode.InternalServerError,
+                    Message = "No se pudieron obtener las fechas de examen.",
+                    Object = null
+                };
+            }
+        }
+
+        public async Task<ResponseDTO<string>> RegisterStudent(long finalExamId, long fileDivisionId, long studentPersonId)
+        {
+            try
+            {
+                var exam = await context.FinalExams.FirstOrDefaultAsync(item => item.Id == finalExamId && item.state);
+                var now = DateTime.Now;
+                if (exam == null || exam.Date.Date < now.Date
+                    || (exam.Date.Date == now.Date && exam.Time <= TimeOnly.FromDateTime(now)))
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "La fecha de examen ya no está disponible.", Object = null };
+
+                var enrollment = await context.FileDivisions.FirstOrDefaultAsync(fd => fd.Id == fileDivisionId && fd.state
+                    && fd.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado
+                    && fd.FileCurriculum.File.StudentId == studentPersonId
+                    && fd.Division!.DivisionTemplate!.SubjectId == exam.SubjectId);
+                if (enrollment == null)
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Forbidden, Message = "No tenés una inscripción aceptada a este espacio curricular.", Object = null };
+
+                var activeRegistration = await context.FinalExamGrades
+                    .Include(grade => grade.FinalExam)
+                    .FirstOrDefaultAsync(grade => grade.state && grade.Grade == null && grade.GradeState == EnumFinalGradeForIEFIandFExam.Pendiente
+                        && grade.FileDivision!.FileCurriculumId == enrollment.FileCurriculumId
+                        && grade.FinalExam!.SubjectId == exam.SubjectId);
+                if (activeRegistration != null && activeRegistration.FinalExamId != finalExamId)
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.Conflict,
+                        Message = "Ya estás inscripto a otro turno de este espacio curricular. Cancelá esa inscripción para elegir un turno nuevo.",
+                        Object = null
+                    };
+                if (activeRegistration != null)
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Conflict, Message = "Ya estás inscripto a esta mesa.", Object = null };
+
+                var latestGradedExam = await context.FinalExamGrades.AsNoTracking()
+                    .Where(grade => grade.state
+                        && grade.FileDivision!.FileCurriculumId == enrollment.FileCurriculumId
+                        && grade.FinalExam!.SubjectId == exam.SubjectId
+                        && grade.GradeState != EnumFinalGradeForIEFIandFExam.Pendiente)
+                    .OrderByDescending(grade => grade.FinalExam!.Date)
+                    .ThenByDescending(grade => grade.FinalExam!.Time)
+                    .Select(grade => new { grade.FinalExam!.Date, grade.FinalExam.Time })
+                    .FirstOrDefaultAsync();
+                if (latestGradedExam != null)
+                {
+                    var upcomingExams = await context.FinalExams.AsNoTracking()
+                        .Where(item => item.state && item.SubjectId == exam.SubjectId
+                            && (item.Date.Date > now.Date || (item.Date.Date == now.Date && item.Time > TimeOnly.FromDateTime(now))))
+                        .ToListAsync();
+                    var nextTurnExamIds = GetNextTurnExamIds(upcomingExams, latestGradedExam.Date);
+                    if (!nextTurnExamIds.Contains(exam.Id))
+                        return new ResponseDTO<string>
+                        {
+                            StatusCode = HttpStatusCode.Conflict,
+                            Message = "Ya rendiste este espacio curricular. Podrás inscribirte en el próximo turno disponible.",
+                            Object = null
+                        };
+                }
+
+                context.FinalExamGrades.Add(new FinalExamGrade
+                {
+                    FinalExamId = finalExamId,
+                    FileDivisionId = fileDivisionId,
+                    Grade = null,
+                    GradeState = EnumFinalGradeForIEFIandFExam.Pendiente
+                });
+
+                await context.SaveChangesAsync();
+                return new ResponseDTO<string> { StatusCode = HttpStatusCode.Created, Message = "Inscripción a la mesa realizada con éxito.", Object = "Inscripción registrada." };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error al inscribir estudiante a mesa: {ex.Message}");
+                return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "No se pudo realizar la inscripción.", Object = null };
+            }
+        }
+
+        public async Task<ResponseDTO<string>> CancelStudentRegistration(long finalExamId, long fileDivisionId, long studentPersonId)
+        {
+            try
+            {
+                var registration = await context.FinalExamGrades
+                    .Include(grade => grade.FinalExam)
+                    .Include(grade => grade.FileDivision)
+                    .ThenInclude(enrollment => enrollment!.FileCurriculum)
+                    .FirstOrDefaultAsync(grade => grade.FinalExamId == finalExamId
+                        && grade.FileDivisionId == fileDivisionId && grade.state
+                        && grade.Grade == null && grade.GradeState == EnumFinalGradeForIEFIandFExam.Pendiente
+                        && grade.FileDivision!.FileCurriculum.File.StudentId == studentPersonId);
+                if (registration == null)
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró una inscripción cancelable.", Object = null };
+
+                context.FinalExamGrades.Remove(registration);
+                await context.SaveChangesAsync();
+                return new ResponseDTO<string> { StatusCode = HttpStatusCode.OK, Message = "Inscripción cancelada con éxito.", Object = "Inscripción cancelada." };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error al cancelar inscripción a mesa: {ex.Message}");
+                return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "No se pudo cancelar la inscripción.", Object = null };
+            }
+        }
+
+        public async Task<ResponseDTO<List<FinalExamDTO>>> GetFull(long? teacherPersonId = null)
+        {
+            try
+            {
+                var examsQuery = context.Set<FinalExam>()
                     .AsNoTracking()
-                    .Where(fe => fe.state)
+                    .Where(fe => fe.state);
+                if (teacherPersonId.HasValue)
+                {
+                    examsQuery = examsQuery.Where(exam => context.FinalExamTribunals.Any(member =>
+                        member.FinalExamId == exam.Id && member.PersonId == teacherPersonId.Value && member.state));
+                }
+
+                var exams = await examsQuery
                     .Select(e => new FinalExamDTO
                     {
                         Id = e.Id,
+                        SubjectId = e.SubjectId,
                         SubjectName = e.Subject!.Name,
                         Date = e.Date,
                         Time = e.Time,
@@ -56,10 +453,19 @@ namespace Repositorio.Repository.Exams
             }
         }
 
-        public async Task<ResponseDTO<FinalExamPostDTO>> GetFinalExamById(long id)
+        public async Task<ResponseDTO<FinalExamPostDTO>> GetFinalExamById(long id, long? teacherPersonId = null)
         {
             try
             {
+                if (teacherPersonId.HasValue && !await context.FinalExamTribunals.AnyAsync(member =>
+                    member.FinalExamId == id && member.PersonId == teacherPersonId.Value && member.state))
+                    return new ResponseDTO<FinalExamPostDTO>
+                    {
+                        StatusCode = HttpStatusCode.Forbidden,
+                        Message = "No estás asignado al tribunal de esta mesa.",
+                        Object = null
+                    };
+
                 var exam = await context.Set<FinalExam>()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(e => e.Id == id);

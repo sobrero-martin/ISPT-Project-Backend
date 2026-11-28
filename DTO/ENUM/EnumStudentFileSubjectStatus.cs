@@ -10,6 +10,7 @@ namespace DTO.ENUM
         Regular = 1,
         Aprobado = 2,
         Libre = 3,
-        Recursando = 4
+        Recursando = 4,
+        Promocional = 5
     }
 }

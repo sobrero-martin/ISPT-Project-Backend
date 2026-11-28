@@ -13,8 +13,8 @@ namespace BD.Entidades
         public long FileDivisionId { get; set; }
         public FileDivision? FileDivision { get; set; }
 
-        public int Grade { get; set; }
+        public int? Grade { get; set; }
 
-        public EnumFinalGradeForIEFIandFExam GradeState { get; set; } 
+        public EnumFinalGradeForIEFIandFExam GradeState { get; set; }
     }
 }

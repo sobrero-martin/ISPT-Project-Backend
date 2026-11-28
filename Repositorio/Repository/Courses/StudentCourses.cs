@@ -171,7 +171,7 @@ public class StudentCourses : IStudentCourses
                 .ToDictionaryAsync(a => a.FileDivisionId);
 
             var regularSubjectIds = fileDivisions
-                .Where(fd => fd.StudentFileSubjectStatus != EnumStudentFileSubjectStatus.Libre
+                .Where(fd => fd.StudentFileSubjectStatus is EnumStudentFileSubjectStatus.Regular or EnumStudentFileSubjectStatus.Promocional
                     && (!fd.StudentSubjectDateExpiration.HasValue || fd.StudentSubjectDateExpiration.Value.Date >= DateTime.Today)
                     && gradeSummaries.TryGetValue(fd.Id, out var grades) && grades.Count > 0 && grades.LowestGrade >= 4
                     && attendanceSummaries.TryGetValue(fd.Id, out var attendance) && attendance.Count > 0
@@ -179,10 +179,7 @@ public class StudentCourses : IStudentCourses
                 .Select(fd => fd.SubjectId)
                 .ToHashSet();
 
-            var approvedSubjectIds = fileDivisions
-                .Where(fd => fd.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Aprobado)
-                .Select(fd => fd.SubjectId)
-                .ToHashSet();
+            var approvedSubjectIds = new HashSet<long>();
 
             var finalExamApprovedSubjects = await bbdd.FinalExamGrades
                 .AsNoTracking()
@@ -196,7 +193,7 @@ public class StudentCourses : IStudentCourses
 
             var iefiApprovedSubjects = await bbdd.IEFIGrades
                 .AsNoTracking()
-                .Where(grade => grade.GradeState == EnumFinalGradeForIEFIandFExam.Aprobado
+                .Where(grade => grade.GradeState == EnumFinalGradeForIEFIandFExam.Aprobado && grade.Grade >= 7
                     && grade.FileDivision!.state && grade.FileDivision.FileCurriculumId == activeFileCurriculum.Id
                     && grade.IEFI!.state && grade.IEFI.Division!.state)
                 .Select(grade => grade.IEFI!.Division!.DivisionTemplate!.SubjectId)

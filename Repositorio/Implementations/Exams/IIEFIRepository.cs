@@ -10,8 +10,8 @@ namespace Repositorio.Implementations.Exams
         Task<ResponseDTO<string>> Post(IEFIPostDTO iefi);
         Task<ResponseDTO<string>> Edit(IEFIPostDTO iefi);
         Task<ResponseDTO<string>> Delete(long id);
-        Task<ResponseDTO<List<IEFIDivisionStudentDTO>>> GetStudents(long divisionId, long? studentPersonId = null, bool registerEligible = false);
-        Task<ResponseDTO<string>> RegisterStudent(long divisionId, long fileDivisionId);
-        Task<ResponseDTO<string>> SaveGrade(long divisionId, long fileDivisionId, int? grade);
+        Task<ResponseDTO<List<IEFIDivisionStudentDTO>>> GetStudents(long divisionId, long? studentPersonId = null, long? teacherId = null);
+        Task<ResponseDTO<string>> RegisterStudent(long divisionId, long fileDivisionId, long teacherId);
+        Task<ResponseDTO<string>> SaveGrade(long divisionId, long fileDivisionId, int? grade, long teacherId);
     }
 }

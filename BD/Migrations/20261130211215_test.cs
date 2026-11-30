@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace BD.Migrations
 {
     /// <inheritdoc />
-    public partial class newBD : Migration
+    public partial class test : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -77,7 +77,7 @@ namespace BD.Migrations
                 {
                     Id = table.Column<long>(type: "bigint", nullable: false)
                         .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn),
-                    Name = table.Column<string>(type: "longtext", nullable: false)
+                    Name = table.Column<string>(type: "varchar(255)", nullable: false)
                         .Annotation("MySql:CharSet", "utf8mb4"),
                     Title = table.Column<string>(type: "longtext", nullable: false)
                         .Annotation("MySql:CharSet", "utf8mb4"),
@@ -860,7 +860,8 @@ namespace BD.Migrations
                     FileDivisionAdmitedStatus = table.Column<int>(type: "int", nullable: false),
                     StudentFileSubjectStatus = table.Column<int>(type: "int", nullable: false),
                     StudentSubjectDateExpiration = table.Column<DateTime>(type: "datetime(6)", nullable: true),
-                    FileDivisionObservations = table.Column<long>(type: "bigint", nullable: true),
+                    FileDivisionObservations = table.Column<string>(type: "longtext", nullable: true)
+                        .Annotation("MySql:CharSet", "utf8mb4"),
                     state = table.Column<bool>(type: "tinyint(1)", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime(6)", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime(6)", nullable: true),
@@ -984,7 +985,7 @@ namespace BD.Migrations
                         .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn),
                     FinalExamId = table.Column<long>(type: "bigint", nullable: false),
                     FileDivisionId = table.Column<long>(type: "bigint", nullable: false),
-                    Grade = table.Column<int>(type: "int", nullable: false),
+                    Grade = table.Column<int>(type: "int", nullable: true),
                     GradeState = table.Column<int>(type: "int", nullable: false),
                     state = table.Column<bool>(type: "tinyint(1)", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime(6)", nullable: false),
@@ -1075,17 +1076,17 @@ namespace BD.Migrations
                 columns: new[] { "Id", "ConcurrencyStamp", "Name", "NormalizedName" },
                 values: new object[,]
                 {
-                    { "02b424eb-aed8-4139-b363-96fc47858fcb", "2", "Preceptor", "PRECEPTOR" },
-                    { "2d414aea-9d63-4992-a3ed-761573cde3e8", "4", "Docente", "DOCENTE" },
-                    { "9ba7745d-3260-475a-b918-fb6a75cc04be", "5", "Estudiante", "ESTUDIANTE" },
-                    { "d7294fa3-a681-4781-8f30-f03200480990", "3", "Preceptor_Auxiliar", "PRECEPTOR_AUXILIAR" },
+                    { "061b9ec5-72ff-4df4-b37b-47a1c9dc85cb", "4", "Docente", "DOCENTE" },
+                    { "9f1c6290-97fd-4fbf-a821-c7d4c5fe65e0", "2", "Preceptor", "PRECEPTOR" },
+                    { "b9fafadd-8e23-4e0e-b6f9-2fb0bf5b8697", "5", "Estudiante", "ESTUDIANTE" },
+                    { "f9d22b20-b3bf-4468-9729-735a73d99f5f", "3", "Preceptor_Auxiliar", "PRECEPTOR_AUXILIAR" },
                     { "rol-directivo-id", "1", "Directivo", "DIRECTIVO" }
                 });
 
             migrationBuilder.InsertData(
                 table: "AspNetUsers",
                 columns: new[] { "Id", "AccessFailedCount", "ConcurrencyStamp", "Email", "EmailConfirmed", "LockoutEnabled", "LockoutEnd", "NormalizedEmail", "NormalizedUserName", "PasswordHash", "PhoneNumber", "PhoneNumberConfirmed", "SecurityStamp", "TwoFactorEnabled", "UserName" },
-                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "94354517-a8af-4c74-b4f7-e0d5e12d50b8", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAEDF9EI5ff6LHmDTCsmdOiSmK5oiB39elCndJGJ0R7pcbJJzD2QlDJkTjAvBcYjTy2w==", null, false, "6c7d692e-5b9e-4ed2-871c-74bff204db09", false, "SuperadminISPT-2026" });
+                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "de88cecf-fa50-4fe1-861e-342f41541b60", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAEDDaEBnUTmB+kF7JQ7KL+8Beg1zJddS/V66teBVa8Kpxx2NnYho8wLZM54eZ2aRcOA==", null, false, "19c933cb-46b6-4c8c-8a27-956652a55ed7", false, "SuperadminISPT-2026" });
 
             migrationBuilder.InsertData(
                 table: "AspNetUserRoles",
@@ -1143,6 +1144,12 @@ namespace BD.Migrations
                 name: "IX_Attendances_FileDivisionId",
                 table: "Attendances",
                 column: "FileDivisionId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Careers_Name",
+                table: "Careers",
+                column: "Name",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Contacts_PersonId",

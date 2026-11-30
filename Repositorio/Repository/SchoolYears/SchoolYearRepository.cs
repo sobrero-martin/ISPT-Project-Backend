@@ -178,7 +178,7 @@ namespace Repositorio.Repository.SchoolYears
                     var yearsFormatted = string.Join(", ", existingYears);
                     return new ResponseDTO<SchoolYearPostDTO>
                     {
-                        StatusCode = HttpStatusCode.BadRequest,
+                        StatusCode = HttpStatusCode.Conflict,
                         Message = $"Ya existen registros creados para el año lectivo {schoolYear.SchoolYearNumber} en los siguientes años de cursado: {yearsFormatted}.",
                         Object = null
                     };
@@ -207,7 +207,7 @@ namespace Repositorio.Repository.SchoolYears
                     if (!subjectIds.Any()) continue;
 
                     var divisionTemplates = await context.Set<DivisionTemplate>()
-                        .Where(d => subjectIds.Contains(d.SubjectId))
+                        .Where(d => subjectIds.Contains(d.SubjectId) && d.state && d.TemplateState)
                         .ToListAsync();
 
                     if (!divisionTemplates.Any()) continue;

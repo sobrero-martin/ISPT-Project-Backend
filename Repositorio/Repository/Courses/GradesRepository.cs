@@ -41,9 +41,10 @@ public class GradesRepository : IGradesRepository
         if (evaluation == null)
             return Error<string>(HttpStatusCode.NotFound, "No se encontró la instancia evaluativa.");
 
-        var enrollmentIds = await db.FileDivisions
+        var enrollments = await db.FileDivisions
             .Where(fd => fd.DivisionId == evaluation.DivisionId && fd.state && fd.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado)
-            .Select(fd => fd.Id).ToListAsync();
+            .ToListAsync();
+        var enrollmentIds = enrollments.Select(enrollment => enrollment.Id).ToList();
         var existingGrades = await db.Grades.Where(g => g.DivisionExamId == evaluationId && g.state).ToListAsync();
 
         foreach (var update in grades)
@@ -51,6 +52,8 @@ public class GradesRepository : IGradesRepository
             if (!enrollmentIds.Contains(update.FileDivisionId) || (update.Grade.HasValue && (update.Grade < 1 || update.Grade > 10)))
                 return Error<string>(HttpStatusCode.BadRequest, "Una de las notas o inscripciones enviadas no es válida. Las notas deben estar entre 1 y 10.");
         }
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
 
         foreach (var update in grades)
         {
@@ -67,6 +70,29 @@ public class GradesRepository : IGradesRepository
         }
 
         await db.SaveChangesAsync();
+
+        var evaluationIds = await db.DivisionExams.AsNoTracking()
+            .Where(item => item.DivisionId == evaluation.DivisionId && item.state)
+            .Select(item => item.Id)
+            .ToListAsync();
+        var courseGrades = await db.Grades.AsNoTracking()
+            .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId)
+                && evaluationIds.Contains(grade.DivisionExamId))
+            .ToListAsync();
+        var courseAttendance = await db.Attendances.AsNoTracking()
+            .Where(item => item.state && item.AttendanceDay.state
+                && enrollmentIds.Contains(item.FileDivisionId)
+                && item.Status != DTO.ENUM.EnumAttendanceStatus.Pendiente)
+            .ToListAsync();
+
+        foreach (var enrollment in enrollments)
+        {
+            enrollment.StudentFileSubjectStatus = CourseStatusCalculator.Calculate(
+                enrollment.Id, evaluationIds, courseGrades, courseAttendance);
+        }
+
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
         return Ok("Notas guardadas.", "Notas guardadas correctamente.");
     }
 

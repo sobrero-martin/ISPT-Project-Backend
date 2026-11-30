@@ -3,6 +3,7 @@ namespace DTO.DTOs.CoursesDTO;
 public class TeacherCoursesDTO
 {
     public string Career { get; set; }
+    public string Curriculum { get; set; }
     public string Subject { get; set; }
     public int SchoolYear { get; set; }
     public string Division { get; set; }

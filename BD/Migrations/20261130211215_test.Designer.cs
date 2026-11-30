@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace BD.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261126155737_newBD")]
-    partial class newBD
+    [Migration("20261130211215_test")]
+    partial class test
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -121,7 +121,7 @@ namespace BD.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasColumnType("varchar(255)");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -137,6 +137,9 @@ namespace BD.Migrations
                         .HasColumnType("tinyint(1)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
 
                     b.ToTable("Careers");
                 });
@@ -599,8 +602,8 @@ namespace BD.Migrations
                     b.Property<int>("FileDivisionAdmitedStatus")
                         .HasColumnType("int");
 
-                    b.Property<long?>("FileDivisionObservations")
-                        .HasColumnType("bigint");
+                    b.Property<string>("FileDivisionObservations")
+                        .HasColumnType("longtext");
 
                     b.Property<int>("StudentFileSubjectStatus")
                         .HasColumnType("int");
@@ -692,7 +695,7 @@ namespace BD.Migrations
                     b.Property<long>("FinalExamId")
                         .HasColumnType("bigint");
 
-                    b.Property<int>("Grade")
+                    b.Property<int?>("Grade")
                         .HasColumnType("int");
 
                     b.Property<int>("GradeState")
@@ -1302,28 +1305,28 @@ namespace BD.Migrations
                         },
                         new
                         {
-                            Id = "02b424eb-aed8-4139-b363-96fc47858fcb",
+                            Id = "9f1c6290-97fd-4fbf-a821-c7d4c5fe65e0",
                             ConcurrencyStamp = "2",
                             Name = "Preceptor",
                             NormalizedName = "PRECEPTOR"
                         },
                         new
                         {
-                            Id = "d7294fa3-a681-4781-8f30-f03200480990",
+                            Id = "f9d22b20-b3bf-4468-9729-735a73d99f5f",
                             ConcurrencyStamp = "3",
                             Name = "Preceptor_Auxiliar",
                             NormalizedName = "PRECEPTOR_AUXILIAR"
                         },
                         new
                         {
-                            Id = "2d414aea-9d63-4992-a3ed-761573cde3e8",
+                            Id = "061b9ec5-72ff-4df4-b37b-47a1c9dc85cb",
                             ConcurrencyStamp = "4",
                             Name = "Docente",
                             NormalizedName = "DOCENTE"
                         },
                         new
                         {
-                            Id = "9ba7745d-3260-475a-b918-fb6a75cc04be",
+                            Id = "b9fafadd-8e23-4e0e-b6f9-2fb0bf5b8697",
                             ConcurrencyStamp = "5",
                             Name = "Estudiante",
                             NormalizedName = "ESTUDIANTE"
@@ -1423,15 +1426,15 @@ namespace BD.Migrations
                         {
                             Id = "ae65a54a-aab5-4d0c-aa17-554334b49e8c",
                             AccessFailedCount = 0,
-                            ConcurrencyStamp = "94354517-a8af-4c74-b4f7-e0d5e12d50b8",
+                            ConcurrencyStamp = "de88cecf-fa50-4fe1-861e-342f41541b60",
                             Email = "",
                             EmailConfirmed = true,
                             LockoutEnabled = false,
                             NormalizedEmail = "",
                             NormalizedUserName = "SUPERADMINISPT-2026",
-                            PasswordHash = "AQAAAAIAAYagAAAAEDF9EI5ff6LHmDTCsmdOiSmK5oiB39elCndJGJ0R7pcbJJzD2QlDJkTjAvBcYjTy2w==",
+                            PasswordHash = "AQAAAAIAAYagAAAAEDDaEBnUTmB+kF7JQ7KL+8Beg1zJddS/V66teBVa8Kpxx2NnYho8wLZM54eZ2aRcOA==",
                             PhoneNumberConfirmed = false,
-                            SecurityStamp = "6c7d692e-5b9e-4ed2-871c-74bff204db09",
+                            SecurityStamp = "19c933cb-46b6-4c8c-8a27-956652a55ed7",
                             TwoFactorEnabled = false,
                             UserName = "SuperadminISPT-2026"
                         });

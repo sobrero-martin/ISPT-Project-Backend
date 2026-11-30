@@ -152,7 +152,7 @@ namespace Repositorio.Repository.Careers
                     {
                         StatusCode = System.Net.HttpStatusCode.Conflict,
                         Object = null,
-                        Message = "¡El código de la resolución ya existe en el sistema, no puede haber duplicados!"
+                        Message = "La resolución ya está registrada para esta carrera."
                     };
                 }
 
@@ -210,7 +210,7 @@ namespace Repositorio.Repository.Careers
                     {
                         StatusCode = System.Net.HttpStatusCode.Conflict,
                         Object = null,
-                        Message = "¡El código de la resolución ya existe en el sistema, no puede haber duplicados!"
+                        Message = "La resolución ya está registrada para esta carrera."
                     };
                 }
                 

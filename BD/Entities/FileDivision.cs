@@ -23,7 +23,7 @@ namespace BD.Entidades
         public EnumStudentFileSubjectStatus StudentFileSubjectStatus { get; set; } 
         public DateTime? StudentSubjectDateExpiration { get; set; }
 
-        public long? FileDivisionObservations { get; set; }
+        public string? FileDivisionObservations { get; set; }
         
         [JsonIgnore]
         public List<Grade> Grades { get; set; }

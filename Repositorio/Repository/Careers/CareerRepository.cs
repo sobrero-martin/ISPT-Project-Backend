@@ -127,6 +127,16 @@ namespace Repositorio.Repository
             {
                 Console.WriteLine($"Error al crear la carrera: {ex.Message}");
 
+                if (IsDuplicateCareerName(ex))
+                {
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.Conflict,
+                        Message = "El nombre de la carrera ya está registrado.",
+                        Object = null
+                    };
+                }
+
                 return new ResponseDTO<string>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
@@ -189,6 +199,16 @@ namespace Repositorio.Repository
                     };
                 }
 
+                if (IsDuplicateCareerName(ex))
+                {
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.Conflict,
+                        Message = "El nombre de la carrera ya está registrado.",
+                        Object = null
+                    };
+                }
+
 
                 return new ResponseDTO<string>
                 {
@@ -199,6 +219,14 @@ namespace Repositorio.Repository
             }
 
 
+        }
+
+        private static bool IsDuplicateCareerName(Exception exception)
+        {
+            var details = exception.ToString();
+            return details.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase)
+                || details.Contains("IX_Careers_Name", StringComparison.OrdinalIgnoreCase)
+                || details.Contains("IX_Career_Name", StringComparison.OrdinalIgnoreCase);
         }
     }
 }

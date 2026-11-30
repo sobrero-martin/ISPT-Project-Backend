@@ -41,10 +41,37 @@ public class TeacherCoursesController :  ControllerBase
     
     // COURSES
     [HttpGet("{teacherId:long}")]
-    [Authorize(Roles = "Docente")]
+    [Authorize(Roles = "Docente,Directivo,Preceptor")]
     public async Task<ActionResult<ResponseDTO<List<TeacherCoursesDTO>>>> GetCoursesByTeacherId(long teacherId)
     {
         var res = await teacherCoursesRepository.GetCoursesByTeacherId(teacherId);
+        return StatusCode((int)res.StatusCode, res);
+    }
+
+    [HttpGet("{divisionId:long}/students")]
+    [Authorize(Roles = "Docente")]
+    public async Task<IActionResult> GetStudentsByDivisionId(long divisionId)
+    {
+        if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var teacherId)) return Unauthorized();
+        var res = await teacherCoursesRepository.GetStudentsByDivisionId(divisionId, teacherId);
+        return StatusCode((int)res.StatusCode, res);
+    }
+
+    [HttpGet("students/{fileDivisionId:long}/observation")]
+    [Authorize(Roles = "Docente")]
+    public async Task<IActionResult> GetFileDivisionObservation(long fileDivisionId)
+    {
+        if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var teacherId)) return Unauthorized();
+        var res = await teacherCoursesRepository.GetFileDivisionObservation(fileDivisionId, teacherId);
+        return StatusCode((int)res.StatusCode, res);
+    }
+
+    [HttpPut("students/observation")]
+    [Authorize(Roles = "Docente")]
+    public async Task<IActionResult> UpdateFileDivisionObservation(FileDivisionObservationDTO observation)
+    {
+        if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var teacherId)) return Unauthorized();
+        var res = await teacherCoursesRepository.UpdateFileDivisionObservation(observation, teacherId);
         return StatusCode((int)res.StatusCode, res);
     }
 

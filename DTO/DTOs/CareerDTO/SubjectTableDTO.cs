@@ -7,4 +7,5 @@ public class SubjectTableDTO
     public required string Name { get; set; }
     public int Year { get; set; }
     public required string Format { get; set; }
+    public int DivisionCount { get; set; }
 }

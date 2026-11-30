@@ -11,6 +11,6 @@ namespace DTO.DTOs.SchoolYearDTO
         public Guid? UpdatedById { get; set; }
         public long DivisionId { get; set; }
         public required string FileDivisionStatus { get; set; }
-        public long? FileDivisionObservations { get; set; }
+        public string? FileDivisionObservations { get; set; }
     }
 }

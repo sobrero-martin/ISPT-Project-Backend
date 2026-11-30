@@ -142,7 +142,7 @@ public class FileRepository : IFileRepository
                 return new ResponseDTO<string>()
                 {
                     StatusCode = HttpStatusCode.Conflict,
-                    Message = "¡Ya existe un legajo con ese código, pruebe otro código!",
+                    Message = "El código de legajo ya está registrado.",
                     Object = null
                 };
 
@@ -193,7 +193,7 @@ public class FileRepository : IFileRepository
                 return new ResponseDTO<string>()
                 {
                     StatusCode = HttpStatusCode.Conflict,
-                    Message = "¡Ya existe un legajo con ese código, pruebe otro código!",
+                    Message = "El código de legajo ya está registrado.",
                     Object = null
                 }; 
             if (e.Message.Contains("FileNotFound"))

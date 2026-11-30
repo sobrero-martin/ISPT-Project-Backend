@@ -9,6 +9,6 @@ namespace DTO.DTOs.SchoolYearDTO
         public required string FileCode { get; set; }
         public required string StudentName { get; set; }
         public required string FileDivisionStatus { get; set; }
-        public long? FileDivisionObservations { get; set; }
+        public string? FileDivisionObservations { get; set; }
     }
 }

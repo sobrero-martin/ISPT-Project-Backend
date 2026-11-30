@@ -222,7 +222,7 @@ public class FileDocsRepository : IFileDocsRepository
                 return new ResponseDTO<string>()
                 {
                     StatusCode = HttpStatusCode.Conflict,
-                    Message = "¡Ya existe ese año en la tabla de documentación anual!",
+                    Message = "Ese año ya está registrado en la documentación anual.",
                     Object = null
                 };
 

@@ -3,6 +3,7 @@ using BD.Entidades;
 using BD.Entities;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
+using DTO.ENUM;
 using Microsoft.EntityFrameworkCore;
 using Repositorio.Implementations.Careers;
 using System;
@@ -116,6 +117,21 @@ namespace Repositorio.Repository.Careers
         {
             try
             {
+                var conflictMessage = await GetActiveTitularScheduleConflict(
+                    divisionTemplateId,
+                    scheduleTemplateDTO.Day,
+                    scheduleTemplateDTO.StartTime,
+                    scheduleTemplateDTO.EndTime);
+                if (conflictMessage != null)
+                {
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.Conflict,
+                        Message = conflictMessage,
+                        Object = null
+                    };
+                }
+
                 var scheduleTemplateEntity = new ScheduleTemplate
                 {
                     Id = scheduleTemplateDTO.Id,
@@ -133,7 +149,7 @@ namespace Repositorio.Repository.Careers
                 {
                     StatusCode = HttpStatusCode.Created,
                     Message = "Operación exitosa.",
-                    Object = $"¡Plantilla de horario:{scheduleTemplateDTO.Id} creada con éxito!"
+                    Object = "¡Plantilla de horario creada con éxito!"
                 };
             }
             catch (Exception ex)
@@ -165,7 +181,21 @@ namespace Repositorio.Repository.Careers
                     };
                 }
 
-
+                var conflictMessage = await GetActiveTitularScheduleConflict(
+                    existingScheduleTemplate.DivisionTemplateId,
+                    scheduleTemplateDTO.Day,
+                    scheduleTemplateDTO.StartTime,
+                    scheduleTemplateDTO.EndTime,
+                    scheduleTemplateId);
+                if (conflictMessage != null)
+                {
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.Conflict,
+                        Message = conflictMessage,
+                        Object = null
+                    };
+                }
 
                 existingScheduleTemplate.StartTime = scheduleTemplateDTO.StartTime;
                 existingScheduleTemplate.EndTime = scheduleTemplateDTO.EndTime;
@@ -192,6 +222,54 @@ namespace Repositorio.Repository.Careers
                     Object = null
                 };
             }
+        }
+
+        private async Task<string?> GetActiveTitularScheduleConflict(
+            long divisionTemplateId,
+            string? day,
+            TimeOnly startTime,
+            TimeOnly endTime,
+            long? excludedScheduleTemplateId = null)
+        {
+            var targetCurriculum = await context.Set<DivisionTemplate>()
+                .AsNoTracking()
+                .Where(division => division.Id == divisionTemplateId)
+                .Select(division => new
+                {
+                    CareerYear = division.Subject!.Year,
+                    CurriculumId = division.Subject.CurriculumId
+                })
+                .FirstOrDefaultAsync();
+
+            if (targetCurriculum == null) return null;
+
+            var conflict = await (
+                from assignment in context.TeacherDivisions.AsNoTracking()
+                join existingSchedule in context.Set<ScheduleTemplate>().AsNoTracking()
+                    on assignment.DivisionId equals existingSchedule.DivisionTemplateId
+                where assignment.state
+                    && assignment.TeacherStatus == EnumTeacherStatus.Titular
+                    && assignment.EndDate == null
+                    && assignment.DivisionId != divisionTemplateId
+                    && assignment.Division.Subject!.Year == targetCurriculum.CareerYear
+                    && assignment.Division.Subject.CurriculumId == targetCurriculum.CurriculumId
+                    && existingSchedule.state
+                    && existingSchedule.DivisionTemplateId != divisionTemplateId
+                    && existingSchedule.Day == day
+                    && existingSchedule.StartTime < endTime
+                    && existingSchedule.EndTime > startTime
+                    && (!excludedScheduleTemplateId.HasValue || existingSchedule.Id != excludedScheduleTemplateId.Value)
+                select new
+                {
+                    TeacherName = assignment.Teacher.Firstname + " " + assignment.Teacher.Lastname,
+                    SubjectName = assignment.Division.Subject!.Name,
+                    DivisionName = assignment.Division.Name
+                })
+                .FirstOrDefaultAsync();
+
+            if (conflict == null) return null;
+
+            return $"El horario se superpone con el de {conflict.TeacherName} en {conflict.SubjectName} ({conflict.DivisionName}).";
         }
     }
 }

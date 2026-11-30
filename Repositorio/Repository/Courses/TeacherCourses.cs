@@ -5,6 +5,7 @@ using DTO.DTOs.CoursesDTO;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.SchoolYearDTO;
 using Microsoft.EntityFrameworkCore;
+using Repositorio.Repository.Courses;
 using System.Net;
 
 namespace Repositorio.Repository;
@@ -32,7 +33,8 @@ public class TeacherCourses : ITeacherCourses
                     Division = d.DivisionTemplate!.Name,
                     Subject = d.DivisionTemplate.Subject!.Name,
                     SchoolYear = d.SchoolYear!.SchoolYearNumber,
-                    Career = d.DivisionTemplate.Subject.Curriculum!.Career!.Name
+                    Career = d.DivisionTemplate.Subject.Curriculum!.Career!.Name,
+                    Curriculum = d.DivisionTemplate.Subject.Curriculum.Resolution
                 })
                 .ToListAsync();
 
@@ -66,6 +68,178 @@ public class TeacherCourses : ITeacherCourses
         }
     }
 
+    public async Task<ResponseDTO<List<CourseStudentDTO>>> GetStudentsByDivisionId(long divisionId, long teacherId)
+    {
+        try
+        {
+            var division = await bbdd.Divisions.AsNoTracking()
+                .Where(item => item.Id == divisionId && item.state)
+                .Select(item => new { item.Id, item.DivisionTemplateId })
+                .FirstOrDefaultAsync();
+
+            if (division == null)
+                return new ResponseDTO<List<CourseStudentDTO>>
+                {
+                    StatusCode = HttpStatusCode.NotFound,
+                    Message = "No se encontró el curso seleccionado.",
+                    Object = null
+                };
+
+            var isAssignedTeacher = await bbdd.TeacherDivisions.AnyAsync(item =>
+                item.TeacherId == teacherId && item.DivisionId == division.DivisionTemplateId && item.state);
+            if (!isAssignedTeacher)
+                return new ResponseDTO<List<CourseStudentDTO>>
+                {
+                    StatusCode = HttpStatusCode.Forbidden,
+                    Message = "No estás asignado a este curso.",
+                    Object = null
+                };
+
+            var enrollments = await bbdd.FileDivisions.AsNoTracking()
+                .Where(item => item.state
+                    && item.DivisionId == divisionId
+                    && item.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado
+                    && item.FileCurriculum.state
+                    && item.FileCurriculum.File.state)
+                .Select(item => new
+                {
+                    item.Id,
+                    PersonId = item.FileCurriculum.File.Student.Id,
+                    FileCode = item.FileCurriculum.File.Code,
+                    StudentName = item.FileCurriculum.File.Student.Lastname + ", " + item.FileCurriculum.File.Student.Firstname,
+                    Status = item.StudentFileSubjectStatus
+                })
+                .ToListAsync();
+
+            var students = new List<CourseStudentDTO>();
+            foreach (var enrollment in enrollments)
+            {
+                var grades = await bbdd.Grades.AsNoTracking()
+                    .Where(grade => grade.state && grade.FileDivisionId == enrollment.Id)
+                    .Select(grade => (double)grade.GradeNumber)
+                    .ToListAsync();
+
+                var attendance = await bbdd.Attendances.AsNoTracking()
+                    .Where(item => item.state && item.AttendanceDay.state
+                        && item.FileDivisionId == enrollment.Id
+                        && item.Status != DTO.ENUM.EnumAttendanceStatus.Pendiente)
+                    .Select(item => item.Status)
+                    .ToListAsync();
+
+                students.Add(new CourseStudentDTO
+                {
+                    FileDivisionId = enrollment.Id,
+                    PersonId = enrollment.PersonId,
+                    FileCode = enrollment.FileCode,
+                    StudentName = enrollment.StudentName,
+                    Status = enrollment.Status.ToString(),
+                    Average = grades.Count == 0 ? null : Math.Round(grades.Average(), 2),
+                    AttendancePercentage = attendance.Count == 0 ? null
+                        : Math.Round(attendance.Count(status => status == DTO.ENUM.EnumAttendanceStatus.Presente) * 100d / attendance.Count, 2)
+                });
+            }
+
+            return new ResponseDTO<List<CourseStudentDTO>>
+            {
+                StatusCode = HttpStatusCode.OK,
+                Message = "Estudiantes del curso obtenidos con éxito.",
+                Object = students
+            };
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"Error al obtener estudiantes del curso ({divisionId}): {e}");
+            return new ResponseDTO<List<CourseStudentDTO>>
+            {
+                StatusCode = HttpStatusCode.InternalServerError,
+                Message = "No se pudieron obtener los estudiantes del curso.",
+                Object = null
+            };
+        }
+    }
+
+    public async Task<ResponseDTO<FileDivisionObservationDTO>> GetFileDivisionObservation(long fileDivisionId, long teacherId)
+    {
+        var enrollment = await bbdd.FileDivisions.AsNoTracking()
+            .Where(item => item.Id == fileDivisionId && item.state
+                && item.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado
+                && item.Division != null && item.Division.state)
+            .Select(item => new
+            {
+                item.Id,
+                item.FileDivisionObservations,
+                item.Division!.DivisionTemplateId
+            })
+            .FirstOrDefaultAsync();
+
+        if (enrollment == null)
+            return new ResponseDTO<FileDivisionObservationDTO>
+            {
+                StatusCode = HttpStatusCode.NotFound,
+                Message = "No se encontró la inscripción del estudiante.",
+                Object = null
+            };
+
+        var isAssignedTeacher = await bbdd.TeacherDivisions.AnyAsync(item =>
+            item.TeacherId == teacherId && item.DivisionId == enrollment.DivisionTemplateId && item.state);
+        if (!isAssignedTeacher)
+            return new ResponseDTO<FileDivisionObservationDTO>
+            {
+                StatusCode = HttpStatusCode.Forbidden,
+                Message = "No estás asignado a este curso.",
+                Object = null
+            };
+
+        return new ResponseDTO<FileDivisionObservationDTO>
+        {
+            StatusCode = HttpStatusCode.OK,
+            Message = "Observación del cursado obtenida con éxito.",
+            Object = new FileDivisionObservationDTO
+            {
+                FileDivisionId = enrollment.Id,
+                Observation = enrollment.FileDivisionObservations
+            }
+        };
+    }
+
+    public async Task<ResponseDTO<string>> UpdateFileDivisionObservation(FileDivisionObservationDTO observation, long teacherId)
+    {
+        var enrollment = await bbdd.FileDivisions
+            .Include(item => item.Division)
+            .FirstOrDefaultAsync(item => item.Id == observation.FileDivisionId && item.state
+                && item.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado
+                && item.Division != null && item.Division.state);
+
+        if (enrollment == null)
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.NotFound,
+                Message = "No se encontró la inscripción del estudiante.",
+                Object = null
+            };
+
+        var isAssignedTeacher = await bbdd.TeacherDivisions.AnyAsync(item =>
+            item.TeacherId == teacherId && item.DivisionId == enrollment.Division!.DivisionTemplateId && item.state);
+        if (!isAssignedTeacher)
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.Forbidden,
+                Message = "No estás asignado a este curso.",
+                Object = null
+            };
+
+        enrollment.FileDivisionObservations = observation.Observation;
+        if (observation.UpdatedById.HasValue) enrollment.UpdatedBy = observation.UpdatedById.Value;
+        await bbdd.SaveChangesAsync();
+
+        return new ResponseDTO<string>
+        {
+            StatusCode = HttpStatusCode.OK,
+            Message = "Observación del cursado actualizada con éxito.",
+            Object = "Observación guardada."
+        };
+    }
+
     public async Task<ResponseDTO<string>> CloseDivision(long divisionId, long teacherId)
     {
         await using var transaction = await bbdd.Database.BeginTransactionAsync();
@@ -83,23 +257,15 @@ public class TeacherCourses : ITeacherCourses
         var grades = await bbdd.Grades.Where(g => g.state && exams.Contains(g.DivisionExamId)).ToListAsync();
         var enrollmentIds = enrollments.Select(fd => fd.Id).ToList();
         var attendance = await bbdd.Attendances
-            .Where(a => a.state && enrollmentIds.Contains(a.FileDivisionId) && a.Status != DTO.ENUM.EnumAttendanceStatus.Pendiente)
+            .Where(a => a.state && a.AttendanceDay.state && enrollmentIds.Contains(a.FileDivisionId)
+                && a.Status != DTO.ENUM.EnumAttendanceStatus.Pendiente)
             .ToListAsync();
         var expirationDate = DateTime.Today.AddYears(2);
 
         foreach (var enrollment in enrollments)
         {
-            var studentGrades = grades.Where(g => g.FileDivisionId == enrollment.Id).ToList();
-            var studentAttendance = attendance.Where(a => a.FileDivisionId == enrollment.Id).ToList();
-            var enoughAttendance = studentAttendance.Count > 0 && studentAttendance.Count(a => a.Status == DTO.ENUM.EnumAttendanceStatus.Presente) * 100d / studentAttendance.Count >= 75;
-            var hasAllGrades = exams.Count > 0 && exams.All(examId => studentGrades.Any(g => g.DivisionExamId == examId));
-            var gradesForAllExams = exams.Select(examId => studentGrades.FirstOrDefault(g => g.DivisionExamId == examId)?.GradeNumber).ToList();
-
-            enrollment.StudentFileSubjectStatus = enoughAttendance && hasAllGrades && gradesForAllExams.All(g => g >= 7)
-                ? DTO.ENUM.EnumStudentFileSubjectStatus.Promocional
-                : enoughAttendance && hasAllGrades && gradesForAllExams.All(g => g >= 4)
-                    ? DTO.ENUM.EnumStudentFileSubjectStatus.Regular
-                    : DTO.ENUM.EnumStudentFileSubjectStatus.Libre;
+            enrollment.StudentFileSubjectStatus = CourseStatusCalculator.Calculate(
+                enrollment.Id, exams, grades, attendance);
             enrollment.StudentSubjectDateExpiration = enrollment.StudentFileSubjectStatus is DTO.ENUM.EnumStudentFileSubjectStatus.Regular
                 or DTO.ENUM.EnumStudentFileSubjectStatus.Promocional
                 ? expirationDate

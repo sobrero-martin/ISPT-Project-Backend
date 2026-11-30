@@ -68,24 +68,28 @@ namespace BD
                 },
                 new IdentityRole
                 {
+                    Id = "9f1c6290-97fd-4fbf-a821-c7d4c5fe65e0",
                     Name = "Preceptor",
                     NormalizedName = "PRECEPTOR",
                     ConcurrencyStamp = "2"
                 },
                 new IdentityRole
                 {
+                    Id = "f9d22b20-b3bf-4468-9729-735a73d99f5f",
                     Name = "Preceptor_Auxiliar",
                     NormalizedName = "PRECEPTOR_AUXILIAR",
                     ConcurrencyStamp = "3"
                 },
                 new IdentityRole
                 {
+                    Id = "061b9ec5-72ff-4df4-b37b-47a1c9dc85cb",
                     Name = "Docente",
                     NormalizedName = "DOCENTE",
                     ConcurrencyStamp = "4"
                 },
                 new IdentityRole
                 {
+                    Id = "b9fafadd-8e23-4e0e-b6f9-2fb0bf5b8697",
                     Name = "Estudiante",
                     NormalizedName = "ESTUDIANTE",
                     ConcurrencyStamp = "5"

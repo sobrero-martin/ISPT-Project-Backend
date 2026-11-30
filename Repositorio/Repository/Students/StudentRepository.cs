@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 using System.Net;
+using System.Text;
 using Repositorio.Implementations.Students;
 using File = BD.Entidades.File;
 
@@ -365,24 +366,125 @@ public class StudentRepository : PersonRepository, IStudentRepository
     }
 
 
+    private static bool HasExcelSignature(byte[] fileBytes)
+    {
+        var isXlsx = fileBytes.Length >= 4 && fileBytes[0] == 0x50 && fileBytes[1] == 0x4B &&
+                     fileBytes[2] == 0x03 && fileBytes[3] == 0x04;
+        var isXls = fileBytes.Length >= 8 && fileBytes[0] == 0xD0 && fileBytes[1] == 0xCF &&
+                    fileBytes[2] == 0x11 && fileBytes[3] == 0xE0 && fileBytes[4] == 0xA1 &&
+                    fileBytes[5] == 0xB1 && fileBytes[6] == 0x1A && fileBytes[7] == 0xE1;
+
+        return isXlsx || isXls;
+    }
+
+    private static string[] SplitDelimitedLine(string line, char delimiter)
+    {
+        var fields = new List<string>();
+        var field = new StringBuilder();
+        var insideQuotes = false;
+
+        for (var index = 0; index < line.Length; index++)
+        {
+            var character = line[index];
+            if (character == '"')
+            {
+                if (insideQuotes && index + 1 < line.Length && line[index + 1] == '"')
+                {
+                    field.Append('"');
+                    index++;
+                }
+                else
+                {
+                    insideQuotes = !insideQuotes;
+                }
+            }
+            else if (character == delimiter && !insideQuotes)
+            {
+                fields.Add(field.ToString());
+                field.Clear();
+            }
+            else
+            {
+                field.Append(character);
+            }
+        }
+
+        fields.Add(field.ToString());
+        return fields.ToArray();
+    }
+
+    private static List<StudentImportDTO> ReadDelimitedStudents(byte[] fileBytes)
+    {
+        string contents;
+        try
+        {
+            contents = new UTF8Encoding(false, true).GetString(fileBytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            // Algunas exportaciones guardadas como .xls son texto ANSI (Windows-1252).
+            contents = Encoding.Latin1.GetString(fileBytes);
+        }
+
+        var lines = contents.TrimStart('\uFEFF')
+            .Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length < 2)
+            throw new InvalidDataException("El archivo de texto no contiene encabezados y filas de estudiantes.");
+
+        var header = lines[0];
+        var delimiter = header.Count(character => character == '\t') >= header.Count(character => character == ',')
+            ? '\t'
+            : ',';
+        if (!header.Contains(delimiter))
+            throw new InvalidDataException("El archivo no tiene una firma de Excel ni un formato tabulado o CSV reconocido.");
+
+        var students = new List<StudentImportDTO>();
+        for (var index = 1; index < lines.Length; index++)
+        {
+            var columns = SplitDelimitedLine(lines[index], delimiter);
+            if (columns.Length < 4) continue;
+
+            var documentNumber = columns[0].Trim();
+            if (string.IsNullOrWhiteSpace(documentNumber)) continue;
+
+            students.Add(new StudentImportDTO
+            {
+                DocumentNumber = documentNumber,
+                LastName = columns[2].Trim(),
+                FirstName = columns[3].Trim()
+            });
+        }
+
+        return students;
+    }
+
     public async Task<ResponseDTO<int>> ImportStudentsFromExcel(Stream fileStream)
     {
         try
         {
-            var studentsToImport = new List<StudentImportDTO>();
+            using var fileBuffer = new MemoryStream();
+            if (fileStream.CanSeek) fileStream.Position = 0;
+            await fileStream.CopyToAsync(fileBuffer);
+            var fileBytes = fileBuffer.ToArray();
 
-            using (var reader = ExcelReaderFactory.CreateReader(fileStream))
+            List<StudentImportDTO> studentsToImport;
+            if (HasExcelSignature(fileBytes))
             {
+                using var workbookStream = new MemoryStream(fileBytes);
+                using var reader = ExcelReaderFactory.CreateReader(workbookStream);
                 var result = reader.AsDataSet(new ExcelDataSetConfiguration()
                 {
                     ConfigureDataTable = (_) => new ExcelDataTableConfiguration()
                     {
-                        UseHeaderRow = true 
+                        UseHeaderRow = true
                     }
                 });
 
-                DataTable table = result.Tables[0];
+                if (result.Tables.Count == 0)
+                    throw new InvalidDataException("El libro de Excel no contiene hojas con datos.");
 
+                DataTable table = result.Tables[0];
+                studentsToImport = new List<StudentImportDTO>();
                 foreach (DataRow row in table.Rows)
                 {
                     var docNumber = row[0]?.ToString()?.Trim();
@@ -398,6 +500,10 @@ public class StudentRepository : PersonRepository, IStudentRepository
                         FirstName = firstName
                     });
                 }
+            }
+            else
+            {
+                studentsToImport = ReadDelimitedStudents(fileBytes);
             }
 
             if (!studentsToImport.Any())

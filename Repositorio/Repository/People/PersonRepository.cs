@@ -19,6 +19,27 @@ public class PersonRepository : IPersonRepository
     private readonly string singularTypeNameFirstLetterUpper;
     private readonly IEmailService emailService;
 
+    private Task<bool> EmailAlreadyExists(string? email, long? excludedPersonId = null)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return Task.FromResult(false);
+
+        var normalizedEmail = email.Trim().ToUpper();
+        return bbdd.Contacts.AnyAsync(contact =>
+            contact.Email != null && contact.Email.Trim().ToUpper() == normalizedEmail &&
+            (!excludedPersonId.HasValue || contact.PersonId != excludedPersonId.Value));
+    }
+
+    private static string NormalizeCuil(string? cuil) =>
+        (cuil ?? string.Empty).Replace("-", string.Empty).Replace(" ", string.Empty).Trim();
+
+    private Task<bool> CuilAlreadyExists(string cuil, long? excludedPersonId = null)
+    {
+        var normalizedCuil = NormalizeCuil(cuil);
+        return bbdd.People.AnyAsync(person =>
+            person.CUIL.Replace("-", string.Empty).Replace(" ", string.Empty).Trim() == normalizedCuil &&
+            (!excludedPersonId.HasValue || person.Id != excludedPersonId.Value));
+    }
+
     // ONLY ONE ROL
     public PersonRepository(AppDbContext bbdd, UserManager<IdentityUser> userManager,
         string roleName, string singularTypeName, string pluralTypeName, IEmailService emailService)
@@ -169,9 +190,15 @@ public class PersonRepository : IPersonRepository
 
     public async Task<ResponseDTO<string>> AddPerson(PersonDTO personDTO)
     {
+        personDTO.CUIL = NormalizeCuil(personDTO.CUIL);
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
         {
+            if (await CuilAlreadyExists(personDTO.CUIL))
+                throw new Exception("DuplicateCUIL");
+            if (await EmailAlreadyExists(personDTO.ContactDTO?.Email))
+                throw new Exception("DuplicateEmail");
+
             var newUser = new IdentityUser()
             {
                 UserName = personDTO.CUIL,
@@ -228,7 +255,7 @@ public class PersonRepository : IPersonRepository
 
             Contact c = new()
             {
-                Email = personDTO.ContactDTO?.Email,
+                Email = personDTO.ContactDTO?.Email?.Trim(),
                 PhoneNumber = personDTO.ContactDTO?.PhoneNumber,
                 ContactNameEmergency = personDTO.ContactDTO?.ContactNameEmergency,
                 EmergencyNumber = personDTO.ContactDTO?.EmergencyNumber,
@@ -276,14 +303,24 @@ public class PersonRepository : IPersonRepository
             await transaction.RollbackAsync();
             Console.WriteLine($"Error al intentar crear al {singularTypeName}: " + e.Message + $", {e.ToString()}");
 
-            if (e.Message == "DuplicateUserName" ||
+            if (e.Message == "DuplicateEmail")
+            {
+                return new ResponseDTO<string>()
+                {
+                    StatusCode = HttpStatusCode.Conflict,
+                    Message = "El correo electrónico ya está registrado.",
+                    Object = null
+                };
+            }
+
+            if (e.Message == "DuplicateCUIL" || e.Message == "DuplicateUserName" ||
                 (e.InnerException != null && (e.InnerException.Message.Contains("duplicate") ||
                                               e.InnerException.Message.Contains("IX_"))))
             {
                 return new ResponseDTO<string>()
                 {
                     StatusCode = HttpStatusCode.Conflict,
-                    Message = "¡El CUIL ingresado ya existe en el sistema!",
+                    Message = "El CUIL ya está registrado.",
                     Object = null
                 };
             }
@@ -361,11 +398,17 @@ public class PersonRepository : IPersonRepository
 
     public async Task<ResponseDTO<string>> EditPerson(PersonDTO personDTO)
     {
+        personDTO.CUIL = NormalizeCuil(personDTO.CUIL);
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
         {
             var person = await bbdd.People.FindAsync(personDTO.Id);
             if (person == null) throw new Exception("La persona que se desea actualizar no existe.");
+
+            if (NormalizeCuil(person.CUIL) != personDTO.CUIL && await CuilAlreadyExists(personDTO.CUIL, person.Id))
+                throw new Exception("DuplicateCUIL");
+            if (await EmailAlreadyExists(personDTO.ContactDTO?.Email, person.Id))
+                throw new Exception("DuplicateEmail");
 
             var user = await userManager.FindByIdAsync(person.UserId);
             if (user == null) throw new Exception("La persona no cuenta con un usuario.");
@@ -422,7 +465,7 @@ public class PersonRepository : IPersonRepository
             location.UpdatedBy = personDTO.UpdatedById;
 
             var contact = await bbdd.Contacts.FirstAsync(c => c.PersonId == person.Id);
-            contact.Email = personDTO.ContactDTO?.Email;
+            contact.Email = personDTO.ContactDTO?.Email?.Trim();
             contact.PhoneNumber = personDTO.ContactDTO?.PhoneNumber;
             contact.ContactNameEmergency = personDTO.ContactDTO?.ContactNameEmergency;
             contact.EmergencyNumber = personDTO.ContactDTO?.EmergencyNumber;
@@ -445,14 +488,24 @@ public class PersonRepository : IPersonRepository
             await transaction.RollbackAsync();
             Console.WriteLine($"Error al intentar actualizar al {singularTypeName}: " + e.Message);
 
-            if (e.Message == "DuplicateUserName" ||
+            if (e.Message == "DuplicateEmail")
+            {
+                return new ResponseDTO<string>()
+                {
+                    StatusCode = HttpStatusCode.Conflict,
+                    Message = "El correo electrónico ya está registrado.",
+                    Object = null
+                };
+            }
+
+            if (e.Message == "DuplicateCUIL" || e.Message == "DuplicateUserName" ||
                 (e.InnerException != null && (e.InnerException.Message.Contains("duplicate") ||
                                               e.InnerException.Message.Contains("IX_"))))
             {
                 return new ResponseDTO<string>()
                 {
                     StatusCode = HttpStatusCode.Conflict,
-                    Message = "¡El CUIL ingresado ya existe en el sistema, no puede haber duplicados!",
+                    Message = "El CUIL ya está registrado.",
                     Object = null
                 };
             }
@@ -476,8 +529,11 @@ public class PersonRepository : IPersonRepository
             var c = await bbdd.Contacts.FindAsync(contactDTO.ContactId);
             if (c == null) throw new Exception("El contacto que se desea actualizar no existe.");
 
+            if (await EmailAlreadyExists(contactDTO.Email, c.PersonId))
+                throw new Exception("DuplicateEmail");
+
             c.UpdatedBy = contactDTO.UpdatedById;
-            c.Email = contactDTO.Email;
+            c.Email = contactDTO.Email?.Trim();
             c.PhoneNumber = contactDTO.PhoneNumber;
             c.EmergencyNumber = contactDTO.EmergencyNumber;
             c.ContactNameEmergency = contactDTO.ContactNameEmergency;
@@ -496,6 +552,15 @@ public class PersonRepository : IPersonRepository
         {
             await transaction.RollbackAsync();
             Console.WriteLine($"Error al intentar actualizar al {singularTypeName}: " + e.Message);
+            if (e.Message == "DuplicateEmail")
+            {
+                return new ResponseDTO<string>()
+                {
+                    StatusCode = HttpStatusCode.Conflict,
+                    Message = "El correo electrónico ya está registrado.",
+                    Object = null
+                };
+            }
             return new ResponseDTO<string>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,

@@ -190,7 +190,7 @@ namespace Repositorio.Repository.Careers
                     {
                         StatusCode = System.Net.HttpStatusCode.Conflict,
                         Object = null,
-                        Message = "¡El código del espacio curricular ya existe en el sistema, no puede haber duplicados!"
+                        Message = "El código del espacio curricular ya está registrado."
                     };
                 }
 
@@ -248,7 +248,7 @@ namespace Repositorio.Repository.Careers
                     {
                         StatusCode = System.Net.HttpStatusCode.Conflict,
                         Object = null,
-                        Message = "¡El código del espacio curricular ya existe en el sistema, no puede haber duplicados!"
+                        Message = "El código del espacio curricular ya está registrado."
                     };
                 }
 
@@ -404,7 +404,12 @@ namespace Repositorio.Repository.Careers
                         Code = s.Code,
                         Name = s.Name,
                         Year = s.Year,
-                        Format = s.Format
+                        Format = s.Format,
+                        DivisionCount = context.Set<Division>()
+                            .Count(d => d.DivisionTemplate!.SubjectId == s.Id &&
+                                        d.SchoolYear!.CurriculumId == schoolYear.CurriculumId &&
+                                        d.SchoolYear.SchoolYearNumber == schoolYear.SchoolYearNumber &&
+                                        d.SchoolYear.YearNumber == s.Year)
                     })
                     .ToListAsync();
 

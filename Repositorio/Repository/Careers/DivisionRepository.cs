@@ -2,6 +2,7 @@
 using BD.Entidades;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
+using DTO.ENUM;
 using Microsoft.EntityFrameworkCore;
 using Repositorio.Implementations.Careers;
 using System;
@@ -60,6 +61,7 @@ namespace Repositorio.Repository.Careers
                 var divisionTemplates = await context.Set<DivisionTemplate>()
                     .Where(dt => dt.SubjectId == subjectId)
                     .ToListAsync();
+                var today = DateTime.Today;
 
                 var divisions = await context.Set<Division>()
                     .Where(d => d.SchoolYearId == targetSchoolYearId && divisionTemplates.Select(dt => dt.Id).Contains(d.DivisionTemplateId))
@@ -67,6 +69,19 @@ namespace Repositorio.Repository.Careers
                     {
                         Id = d.Id,
                         Name = d.DivisionTemplate!.Name,
+                        TeacherName = context.Set<TeacherDivision>()
+                            .Where(td => td.DivisionId == d.DivisionTemplateId &&
+                                         td.state &&
+                                         td.TeacherStatus == EnumTeacherStatus.Titular &&
+                                         td.StartDate <= today &&
+                                         (td.EndDate == null || td.EndDate >= today))
+                            .OrderByDescending(td => td.StartDate)
+                            .Select(td => td.Teacher.Firstname + " " + td.Teacher.Lastname)
+                            .FirstOrDefault() ?? "Sin docente titular",
+                        StudentCount = context.Set<FileDivision>()
+                            .Count(fd => fd.DivisionId == d.Id &&
+                                         fd.state &&
+                                         fd.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado),
                         IsClosed = d.DivisionState == "Closed",
                     })
                     .ToListAsync();

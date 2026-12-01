@@ -20,6 +20,7 @@ using Repositorio.Implementations.News;
 using Repositorio.Repository.News;
 using Repositorio.Repository.Assitance;
 using Repositorio.Implementations.Assistance;
+using ISPT_Project_Backend.Server.Services;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -104,6 +105,8 @@ builder.Services.AddScoped<IStudentCourses, StudentCourses>();
 builder.Services.AddScoped<IDivisionExamRepository, DivisionExamRepository>();
 builder.Services.AddScoped<IGradesRepository, GradesRepository>();
 builder.Services.AddScoped<IAttendanceRepository, AttendanceRepository>();
+builder.Services.AddHostedService<InscriptionRequestClosureService>();
+builder.Services.AddHostedService<RegularityExpirationService>();
 
 builder.Services.AddAuthorization();
 

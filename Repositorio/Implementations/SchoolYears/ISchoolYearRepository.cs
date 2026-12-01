@@ -14,5 +14,6 @@ namespace Repositorio.Implementations.SchoolYears
         Task<ResponseDTO<List<SchoolYearPostDTO>>> GetRaw();
         Task<ResponseDTO<SchoolYearPostDTO>> GetById(long id);
         Task<ResponseDTO<SchoolYearPostDTO>> Post(SchoolYearPostDTO schoolYear);
+        Task<ResponseDTO<string>> UpdateRegistrationDates(long id, UpdateSchoolYearRegistrationDatesDTO dates);
     }
 }

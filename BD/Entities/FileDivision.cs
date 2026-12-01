@@ -23,6 +23,9 @@ namespace BD.Entidades
         public EnumStudentFileSubjectStatus StudentFileSubjectStatus { get; set; } 
         public DateTime? StudentSubjectDateExpiration { get; set; }
 
+        // Estado del seguimiento del estudiante en riesgo en este espacio curricular.
+        public EnumStudentRiskFollowUpStatus StudentRiskFollowUpStatus { get; set; } = EnumStudentRiskFollowUpStatus.PorAvisar;
+
         public string? FileDivisionObservations { get; set; }
         
         [JsonIgnore]

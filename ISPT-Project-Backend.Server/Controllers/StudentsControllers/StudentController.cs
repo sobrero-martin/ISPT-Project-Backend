@@ -1,6 +1,7 @@
 using BD.Entidades;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.PersonDTO;
+using DTO.DTOs.StudentsDTO;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Repositorio.Repository;
@@ -25,6 +26,22 @@ public class StudentController : ControllerBase
     public async Task<IActionResult> GetAllStudents()
     {
         var res = await studentRepository.GetAllStudents();
+        return StatusCode((int)res.StatusCode, res);
+    }
+
+    [HttpGet("in-danger")]
+    [Authorize(Roles = "Directivo,Preceptor")]
+    public async Task<IActionResult> GetStudentsInDanger()
+    {
+        var res = await studentRepository.GetStudentsInDanger();
+        return StatusCode((int)res.StatusCode, res);
+    }
+
+    [HttpPut("in-danger/status")]
+    [Authorize(Roles = "Directivo,Preceptor")]
+    public async Task<IActionResult> UpdateStudentRiskStatus(UpdateStudentRiskStatusDTO request)
+    {
+        var res = await studentRepository.UpdateStudentRiskStatus(request);
         return StatusCode((int)res.StatusCode, res);
     }
 

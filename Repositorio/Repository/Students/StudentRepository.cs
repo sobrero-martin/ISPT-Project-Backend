@@ -68,6 +68,379 @@ public class StudentRepository : PersonRepository, IStudentRepository
         }
     }
 
+    public async Task<ResponseDTO<List<StudentInDangerDTO>>> GetStudentsInDanger()
+    {
+        try
+        {
+            var today = DateTime.Today;
+            var currentYear = today.Year;
+            var enrollments = await bbdd.FileDivisions.AsNoTracking()
+                .Where(fileDivision => fileDivision.state
+                    && fileDivision.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado
+                    && fileDivision.StudentFileSubjectStatus != EnumStudentFileSubjectStatus.Aprobado
+                    && fileDivision.FileCurriculum.state
+                    && fileDivision.FileCurriculum.File.state
+                    && fileDivision.FileCurriculum.File.Student.state
+                    && fileDivision.Division != null
+                    && fileDivision.Division.state
+                    && fileDivision.Division.SchoolYear != null
+                    && fileDivision.Division.SchoolYear.state)
+                .Select(fileDivision => new
+                {
+                    FileDivisionId = fileDivision.Id,
+                    FileCurriculumId = fileDivision.FileCurriculumId,
+                    fileDivision.DivisionId,
+                    PersonId = fileDivision.FileCurriculum.File.Student.Id,
+                    FileId = fileDivision.FileCurriculum.FileId,
+                    DocumentNumber = fileDivision.FileCurriculum.File.Student.DocumentNumber,
+                    StudentName = fileDivision.FileCurriculum.File.Student.Lastname + ", " + fileDivision.FileCurriculum.File.Student.Firstname,
+                    CareerName = fileDivision.FileCurriculum.Curriculum.Career.Name,
+                    HasDniDocument = fileDivision.FileCurriculum.File.DNI,
+                    HasPictureDocument = fileDivision.FileCurriculum.File.Picture,
+                    HasBirthdateDocument = fileDivision.FileCurriculum.File.BirthdateDocument,
+                    SubjectName = fileDivision.Division!.DivisionTemplate!.Subject!.Name,
+                    TeacherName = bbdd.TeacherDivisions
+                        .Where(teacherDivision => teacherDivision.state
+                            && teacherDivision.DivisionId == fileDivision.Division.DivisionTemplateId
+                            && teacherDivision.StartDate <= today
+                            && (!teacherDivision.EndDate.HasValue || teacherDivision.EndDate.Value >= today))
+                        .OrderBy(teacherDivision => teacherDivision.TeacherStatus == EnumTeacherStatus.Titular ? 0 : 1)
+                        .ThenByDescending(teacherDivision => teacherDivision.StartDate)
+                        .Select(teacherDivision => teacherDivision.Teacher.Lastname + ", " + teacherDivision.Teacher.Firstname)
+                        .FirstOrDefault(),
+                    ExpirationDate = fileDivision.StudentSubjectDateExpiration,
+                    fileDivision.StudentRiskFollowUpStatus,
+                    DocumentationStatus = fileDivision.FileCurriculum.DocumentationRiskFollowUpStatus
+                })
+                .OrderBy(enrollment => enrollment.StudentName)
+                .ThenBy(enrollment => enrollment.SubjectName)
+                .ToListAsync();
+
+            var fileIds = enrollments.Select(enrollment => enrollment.FileId).Distinct().ToList();
+            var annualDocumentationByFile = await bbdd.Documentations.AsNoTracking()
+                .Where(documentation => documentation.state
+                    && documentation.Date == currentYear
+                    && fileIds.Contains(documentation.FileId))
+                .Select(documentation => new
+                {
+                    documentation.FileId,
+                    documentation.CUS,
+                    documentation.CNIRDS,
+                    documentation.CDA,
+                    documentation.Cooperative
+                })
+                .ToDictionaryAsync(documentation => documentation.FileId);
+
+            var enrollmentIds = enrollments.Select(enrollment => enrollment.FileDivisionId).ToList();
+            var attendanceByEnrollment = await bbdd.Attendances.AsNoTracking()
+                .Where(attendance => attendance.state
+                    && attendance.AttendanceDay.state
+                    && enrollmentIds.Contains(attendance.FileDivisionId)
+                    && attendance.Status != EnumAttendanceStatus.Pendiente)
+                .GroupBy(attendance => attendance.FileDivisionId)
+                .Select(group => new
+                {
+                    FileDivisionId = group.Key,
+                    Total = group.Count(),
+                    Present = group.Count(attendance => attendance.Status == EnumAttendanceStatus.Presente),
+                    Absences = group.Count(attendance => attendance.Status == EnumAttendanceStatus.Ausente
+                        || attendance.Status == EnumAttendanceStatus.Justificado)
+                })
+                .ToDictionaryAsync(metric => metric.FileDivisionId);
+
+            var gradesByEnrollment = await bbdd.Grades.AsNoTracking()
+                .Where(grade => grade.state
+                    && grade.DivisionExam.state
+                    && enrollmentIds.Contains(grade.FileDivisionId))
+                .Select(grade => new
+                {
+                    grade.FileDivisionId,
+                    grade.GradeNumber,
+                    ExamType = grade.DivisionExam.Type,
+                    ExamDate = grade.DivisionExam.Date,
+                    ExamNumber = grade.DivisionExam.Number
+                })
+                .ToListAsync();
+            var gradesByEnrollmentLookup = gradesByEnrollment
+                .GroupBy(grade => grade.FileDivisionId)
+                .ToDictionary(group => group.Key, group => group.ToList());
+
+            var rows = new List<StudentInDangerDTO>(enrollments.Count);
+            foreach (var enrollment in enrollments)
+            {
+                var riskScore = 0;
+                var isHighRisk = false;
+                var causes = new List<string>();
+
+                var studentGrades = gradesByEnrollmentLookup.GetValueOrDefault(enrollment.FileDivisionId) ?? [];
+                var average = studentGrades.Count == 0
+                    ? (double?)null
+                    : studentGrades.Average(grade => (double)grade.GradeNumber);
+                var partialGrades = studentGrades
+                    .Where(grade => grade.ExamType == EnumExamTypes.Parcial)
+                    .OrderBy(grade => grade.ExamDate)
+                    .ThenBy(grade => grade.ExamNumber)
+                    .ToList();
+
+                if (average.HasValue)
+                {
+                    if (average.Value < 4)
+                    {
+                        isHighRisk = true;
+                        riskScore += 3;
+                        causes.Add($"Promedio muy bajo: {average.Value:0.##}");
+                    }
+                    else if (average.Value < 7)
+                    {
+                        riskScore++;
+                        causes.Add($"Promedio regular: {average.Value:0.##}");
+                    }
+                }
+                else
+                {
+                    riskScore++;
+                    causes.Add("Sin evaluaciones registradas");
+                }
+
+                if (attendanceByEnrollment.TryGetValue(enrollment.FileDivisionId, out var attendance)
+                    && attendance.Total > 0)
+                {
+                    var attendancePercentage = attendance.Present * 100d / attendance.Total;
+                    if (attendancePercentage < 75)
+                    {
+                        isHighRisk = true;
+                        riskScore += 3;
+                        var absencePercentage = Math.Round(attendance.Absences * 100d / attendance.Total,
+                            MidpointRounding.AwayFromZero);
+                        causes.Add($"Asistencia insuficiente: {attendancePercentage:0.#}% ({absencePercentage:0}% de inasistencia)");
+                    }
+                    else if (attendancePercentage < 90)
+                    {
+                        riskScore += attendancePercentage < 80 ? 2 : 1;
+                        causes.Add($"Asistencia regular: {attendancePercentage:0.#}%");
+                    }
+                }
+                else
+                {
+                    riskScore++;
+                    causes.Add("Sin registros de asistencia");
+                }
+
+                var failedPartialCount = partialGrades.Count(grade => grade.GradeNumber < 4);
+                if (failedPartialCount > 0)
+                {
+                    riskScore += failedPartialCount;
+                    if (failedPartialCount >= 2)
+                        isHighRisk = true;
+                    causes.Add(failedPartialCount == 1
+                        ? "1 parcial desaprobado"
+                        : $"{failedPartialCount} parciales desaprobados");
+                }
+
+                var gradeDeclines = 0;
+                for (var gradeIndex = 1; gradeIndex < partialGrades.Count; gradeIndex++)
+                {
+                    if (partialGrades[gradeIndex].GradeNumber < partialGrades[gradeIndex - 1].GradeNumber)
+                        gradeDeclines++;
+                }
+                if (gradeDeclines > 0)
+                {
+                    riskScore += gradeDeclines;
+                    if (gradeDeclines >= 2)
+                        isHighRisk = true;
+                    causes.Add(gradeDeclines == 1
+                        ? "Descenso en la nota de un parcial"
+                        : $"Descenso en las notas de {gradeDeclines} parciales");
+                }
+
+                if (enrollment.ExpirationDate.HasValue
+                    && (enrollment.ExpirationDate.Value.Date - today).TotalDays <= 90)
+                {
+                    var daysUntilExpiration = (enrollment.ExpirationDate.Value.Date - today).TotalDays;
+                    if (daysUntilExpiration < 0)
+                    {
+                        isHighRisk = true;
+                        riskScore += 3;
+                        causes.Add("Regularidad vencida");
+                    }
+                    else if (daysUntilExpiration <= 30)
+                    {
+                        riskScore += 2;
+                        causes.Add("Regularidad próxima a vencer");
+                    }
+                    else
+                    {
+                        riskScore++;
+                        causes.Add("Regularidad próxima a vencer");
+                    }
+                }
+
+                if (riskScore >= 4)
+                    isHighRisk = true;
+
+                rows.Add(new StudentInDangerDTO
+                {
+                    FileDivisionId = enrollment.FileDivisionId,
+                    FileCurriculumId = null,
+                    PersonId = enrollment.PersonId,
+                    DocumentNumber = enrollment.DocumentNumber,
+                    StudentName = enrollment.StudentName,
+                    CareerName = enrollment.CareerName,
+                    SubjectName = enrollment.SubjectName,
+                    TeacherName = enrollment.TeacherName ?? "Sin docente asignado",
+                    Risk = isHighRisk ? "Alto" : riskScore > 0 ? "Medio" : "Bajo",
+                    Causes = causes.Count == 0 ? "Sin indicadores de riesgo detectados" : string.Join("; ", causes),
+                    Status = enrollment.StudentRiskFollowUpStatus.ToString()
+                });
+            }
+
+            // La documentación corresponde al legajo/carrera, no a un espacio curricular.
+            // Se agrega una única fila general por legajo con cursados activos no aprobados.
+            foreach (var enrollment in enrollments
+                .GroupBy(item => item.FileCurriculumId)
+                .Select(group => group.First())
+                .Select(item =>
+                {
+                    var missingDocuments = new List<string>();
+                    if (!item.HasDniDocument) missingDocuments.Add("DNI");
+                    if (!item.HasPictureDocument) missingDocuments.Add("Fotografía");
+                    if (!item.HasBirthdateDocument) missingDocuments.Add("Partida de nacimiento");
+
+                    if (!annualDocumentationByFile.TryGetValue(item.FileId, out var annualDocumentation))
+                    {
+                        missingDocuments.AddRange(["CUS", "CNIRDS", "CDA", "Cooperadora"]);
+                    }
+                    else
+                    {
+                        if (!annualDocumentation.CUS) missingDocuments.Add("CUS");
+                        if (!annualDocumentation.CNIRDS) missingDocuments.Add("CNIRDS");
+                        if (!annualDocumentation.CDA) missingDocuments.Add("CDA");
+                        if (!annualDocumentation.Cooperative) missingDocuments.Add("Cooperadora");
+                    }
+
+                    return new { Enrollment = item, MissingDocuments = missingDocuments };
+                })
+                .Where(item => item.MissingDocuments.Count > 0))
+            {
+                rows.Add(new StudentInDangerDTO
+                {
+                    FileDivisionId = null,
+                    FileCurriculumId = enrollment.Enrollment.FileCurriculumId,
+                    PersonId = enrollment.Enrollment.PersonId,
+                    DocumentNumber = enrollment.Enrollment.DocumentNumber,
+                    StudentName = enrollment.Enrollment.StudentName,
+                    CareerName = enrollment.Enrollment.CareerName,
+                    SubjectName = string.Empty,
+                    TeacherName = string.Empty,
+                    Risk = enrollment.MissingDocuments.Count >= 3 ? "Alto" : "Medio",
+                    Causes = $"Falta documentación ({enrollment.MissingDocuments.Count}): {string.Join(", ", enrollment.MissingDocuments)}",
+                    Status = enrollment.Enrollment.DocumentationStatus.ToString()
+                });
+            }
+
+            rows = rows.OrderBy(row => row.Risk == "Alto" ? 0 : row.Risk == "Medio" ? 1 : 2)
+                .ThenBy(row => row.StudentName)
+                .ThenBy(row => row.CareerName)
+                .ThenBy(row => row.SubjectName)
+                .ToList();
+
+            return new ResponseDTO<List<StudentInDangerDTO>>
+            {
+                StatusCode = HttpStatusCode.OK,
+                Message = "Listado de estudiantes en riesgo obtenido con éxito.",
+                Object = rows
+            };
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"Error al obtener estudiantes en riesgo: {exception}");
+            return new ResponseDTO<List<StudentInDangerDTO>>
+            {
+                StatusCode = HttpStatusCode.InternalServerError,
+                Message = "No se pudo obtener el listado de estudiantes en riesgo.",
+                Object = null
+            };
+        }
+    }
+
+    public async Task<ResponseDTO<string>> UpdateStudentRiskStatus(UpdateStudentRiskStatusDTO request)
+    {
+        if ((request.FileDivisionId.HasValue == request.FileCurriculumId.HasValue)
+            || !Enum.TryParse<EnumStudentRiskFollowUpStatus>(request.Status, true, out var parsedStatus)
+            || !Enum.IsDefined(parsedStatus))
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.BadRequest,
+                Message = "El estado de seguimiento seleccionado no es válido.",
+                Object = null
+            };
+
+        if (request.FileDivisionId.HasValue)
+        {
+            var enrollment = await bbdd.FileDivisions.FirstOrDefaultAsync(fileDivision => fileDivision.Id == request.FileDivisionId.Value
+                && fileDivision.state
+                && fileDivision.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado
+                && fileDivision.StudentFileSubjectStatus != EnumStudentFileSubjectStatus.Aprobado
+                && fileDivision.Division != null
+                && fileDivision.Division.state
+                && fileDivision.Division.SchoolYear != null
+                && fileDivision.Division.SchoolYear.state);
+
+            if (enrollment == null)
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.NotFound,
+                    Message = "No se encontró un cursado vigente para actualizar.",
+                    Object = null
+                };
+
+            enrollment.StudentRiskFollowUpStatus = parsedStatus;
+        }
+        else
+        {
+            var fileCurriculum = await bbdd.FileCurriculum.FirstOrDefaultAsync(item => item.Id == request.FileCurriculumId!.Value
+                && item.state
+                && item.File.state
+                && item.File.Student.state
+                && bbdd.FileDivisions.Any(fileDivision => fileDivision.FileCurriculumId == item.Id
+                    && fileDivision.state
+                    && fileDivision.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado
+                    && fileDivision.StudentFileSubjectStatus != EnumStudentFileSubjectStatus.Aprobado
+                    && fileDivision.Division != null
+                    && fileDivision.Division.state
+                    && fileDivision.Division.SchoolYear != null
+                    && fileDivision.Division.SchoolYear.state)
+                && (!item.File.DNI
+                    || !item.File.Picture
+                    || !item.File.BirthdateDocument
+                    || !item.File.Documentations.Any(documentation => documentation.state
+                        && documentation.Date == DateTime.Today.Year
+                        && documentation.CUS
+                        && documentation.CNIRDS
+                        && documentation.CDA
+                        && documentation.Cooperative)));
+
+            if (fileCurriculum == null)
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.NotFound,
+                    Message = "No se encontró un legajo con documentación incompleta en cursados vigentes.",
+                    Object = null
+                };
+
+            fileCurriculum.DocumentationRiskFollowUpStatus = parsedStatus;
+        }
+
+        await bbdd.SaveChangesAsync();
+
+        return new ResponseDTO<string>
+        {
+            StatusCode = HttpStatusCode.OK,
+            Message = "Estado de seguimiento actualizado con éxito.",
+            Object = "El estado se guardó correctamente."
+        };
+    }
+
     public async Task<ResponseDTO<List<StudentFileDivisionDTO>>> GetStudentsBySchoolYearId(long schoolYearId)
     {
 
@@ -163,6 +536,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
                 {
                     fd.Id,
                     DivisionId = fd.DivisionId,
+                    IsClosed = fd.Division!.DivisionState == "Closed",
                     fd.FileCurriculumId,
                     SubjectId = fd.Division!.DivisionTemplate!.SubjectId,
                     fd.StudentFileSubjectStatus,
@@ -172,6 +546,12 @@ public class StudentRepository : PersonRepository, IStudentRepository
                 })
                 .ToListAsync();
 
+            var enrollmentIds = enrollments.Select(enrollment => enrollment.Id).ToList();
+            var iEFIRegisteredEnrollmentIds = await bbdd.IEFIGrades.AsNoTracking()
+                .Where(grade => enrollmentIds.Contains(grade.FileDivisionId) && grade.IEFI != null && grade.IEFI.state)
+                .Select(grade => grade.FileDivisionId)
+                .Distinct()
+                .ToHashSetAsync();
             var subjectIds = enrollments.Select(enrollment => enrollment.SubjectId).Distinct().ToList();
             var finalExamGrades = await bbdd.FinalExamGrades
                 .AsNoTracking()
@@ -240,7 +620,11 @@ public class StudentRepository : PersonRepository, IStudentRepository
                 {
                     FileDivisionId = enrollment.Id,
                     DivisionId = enrollment.DivisionId,
+                    IsClosed = enrollment.IsClosed,
                     SubjectId = enrollment.SubjectId,
+                    CanViewIEFI = enrollment.IsClosed && (
+                        enrollment.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Promocional
+                        || iEFIRegisteredEnrollmentIds.Contains(enrollment.Id)),
                     Subject = enrollment.Subject,
                     SchoolYear = enrollment.SchoolYear,
                     Division = enrollment.Division,

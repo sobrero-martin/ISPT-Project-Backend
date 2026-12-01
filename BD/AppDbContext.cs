@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using File = BD.Entidades.File;
+using DTO.ENUM;
 
 namespace BD
 {
@@ -52,6 +53,14 @@ namespace BD
         {
             base.OnModelCreating(builder);
             builder.Entity<IEFIGrade>().HasKey(x => new { x.IEFIId, x.FileDivisionId });
+            builder.Entity<FileDivision>()
+                .Property(fileDivision => fileDivision.StudentRiskFollowUpStatus)
+                .HasDefaultValue(EnumStudentRiskFollowUpStatus.PorAvisar)
+                .HasSentinel(EnumStudentRiskFollowUpStatus.PorAvisar);
+            builder.Entity<FileCurriculum>()
+                .Property(fileCurriculum => fileCurriculum.DocumentationRiskFollowUpStatus)
+                .HasDefaultValue(EnumStudentRiskFollowUpStatus.PorAvisar)
+                .HasSentinel(EnumStudentRiskFollowUpStatus.PorAvisar);
             builder.Entity<News>()
                 .HasOne(news => news.AuthorPerson)
                 .WithMany()

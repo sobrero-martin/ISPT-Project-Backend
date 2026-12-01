@@ -446,6 +446,7 @@ public class StudentCourses : IStudentCourses
                     fd.Id,
                     DivisionId = fd.DivisionId,
                     fd.StudentFileSubjectStatus,
+                    fd.StudentSubjectDateExpiration,
                     Subject = fd.Division!.DivisionTemplate!.Subject!.Name,
                     SchoolYear = fd.Division.SchoolYear!.SchoolYearNumber,
                     Division = fd.Division.DivisionTemplate.Name
@@ -474,7 +475,8 @@ public class StudentCourses : IStudentCourses
                     Division = enrollment.Division,
                     Average = grades.Count == 0 ? null : Math.Round(grades.Average(), 2),
                     AttendancePercentage = attendance.Count == 0 ? null : Math.Round(attendance.Count(status => status == EnumAttendanceStatus.Presente) * 100d / attendance.Count, 2),
-                    Status = enrollment.StudentFileSubjectStatus.ToString()
+                    Status = enrollment.StudentFileSubjectStatus.ToString(),
+                    RegularityExpirationDate = enrollment.StudentSubjectDateExpiration
                 });
             }
 
@@ -495,5 +497,58 @@ public class StudentCourses : IStudentCourses
                 Object = null
             };
         }
+    }
+
+    public async Task<ResponseDTO<string>> ExtendRegularity(long fileDivisionId, DateTime newExpirationDate)
+    {
+        var fileDivision = await bbdd.FileDivisions
+            .FirstOrDefaultAsync(item => item.Id == fileDivisionId && item.state);
+        if (fileDivision == null)
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.NotFound,
+                Message = "No se encontró el cursado del legajo.",
+                Object = null
+            };
+
+        var expiredRegularity = fileDivision.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Libre
+            && fileDivision.StudentSubjectDateExpiration.HasValue
+            && fileDivision.StudentSubjectDateExpiration.Value.Date < DateTime.Today;
+        if (fileDivision.StudentFileSubjectStatus is not (EnumStudentFileSubjectStatus.Regular or EnumStudentFileSubjectStatus.Promocional)
+            && !expiredRegularity)
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.Conflict,
+                Message = "Solo se puede extender un cursado Regular o Promocional, o una regularidad vencida.",
+                Object = null
+            };
+
+        if (!fileDivision.StudentSubjectDateExpiration.HasValue)
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.Conflict,
+                Message = "Este cursado no tiene una fecha de vencimiento de regularidad para extender.",
+                Object = null
+            };
+
+        if (newExpirationDate.Date <= DateTime.Today
+            || newExpirationDate.Date <= fileDivision.StudentSubjectDateExpiration.Value.Date)
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.BadRequest,
+                Message = "La nueva fecha debe ser posterior al vencimiento vigente y a la fecha de hoy.",
+                Object = null
+            };
+
+        fileDivision.StudentSubjectDateExpiration = newExpirationDate.Date;
+        if (expiredRegularity)
+            fileDivision.StudentFileSubjectStatus = EnumStudentFileSubjectStatus.Regular;
+        await bbdd.SaveChangesAsync();
+        return new ResponseDTO<string>
+        {
+            StatusCode = HttpStatusCode.OK,
+            Message = "Regularidad extendida con éxito.",
+            Object = "La nueva fecha de vencimiento se guardó correctamente."
+        };
     }
 }

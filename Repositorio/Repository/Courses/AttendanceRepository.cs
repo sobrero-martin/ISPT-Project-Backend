@@ -5,6 +5,7 @@ using DTO.DTOs.DTO_Response;
 using DTO.ENUM;
 using Microsoft.EntityFrameworkCore;
 using Repositorio.Implementations.Assistance;
+using Repositorio.Repository.Courses;
 using System.Net;
 
 namespace Repositorio.Repository.Assitance;
@@ -75,7 +76,11 @@ public class AttendanceRepository : IAttendanceRepository
 
     public async Task<ResponseDTO<string>> UpdateDaily(long attendanceDayId, List<AttendanceUpdateDTO> attendances)
     {
-        if (!await db.AttendanceDays.AnyAsync(d => d.Id == attendanceDayId && d.state))
+        var day = await db.AttendanceDays.AsNoTracking()
+            .Where(d => d.Id == attendanceDayId && d.state)
+            .Select(d => new { d.Id, d.DivisionId })
+            .FirstOrDefaultAsync();
+        if (day == null)
             return Error<string>(HttpStatusCode.NotFound, "No se encontró el día de asistencia.");
         var rows = await db.Attendances.Where(a => a.AttendanceDayId == attendanceDayId && a.state).ToListAsync();
         foreach (var update in attendances)
@@ -85,6 +90,31 @@ public class AttendanceRepository : IAttendanceRepository
                 return Error<string>(HttpStatusCode.BadRequest, "La asistencia enviada no es válida.");
             row.Status = Enum.Parse<EnumAttendanceStatus>(update.Status);
         }
+        await db.SaveChangesAsync();
+
+        var enrollments = await db.FileDivisions
+            .Where(enrollment => enrollment.DivisionId == day.DivisionId && enrollment.state
+                && enrollment.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado)
+            .ToListAsync();
+        var enrollmentIds = enrollments.Select(enrollment => enrollment.Id).ToList();
+        var evaluationIds = await db.DivisionExams.AsNoTracking()
+            .Where(evaluation => evaluation.DivisionId == day.DivisionId && evaluation.state)
+            .Select(evaluation => evaluation.Id)
+            .ToListAsync();
+        var grades = await db.Grades.AsNoTracking()
+            .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId)
+                && evaluationIds.Contains(grade.DivisionExamId))
+            .ToListAsync();
+        var courseAttendance = await db.Attendances.AsNoTracking()
+            .Where(item => item.state && item.AttendanceDay.state
+                && enrollmentIds.Contains(item.FileDivisionId)
+                && item.Status != EnumAttendanceStatus.Pendiente)
+            .ToListAsync();
+
+        foreach (var enrollment in enrollments)
+            enrollment.StudentFileSubjectStatus = CourseStatusCalculator.Calculate(
+                enrollment.Id, evaluationIds, grades, courseAttendance);
+
         await db.SaveChangesAsync();
         return Ok("Guardado", "Asistencia actualizada.");
     }

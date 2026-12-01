@@ -36,7 +36,9 @@ namespace Repositorio.Repository.SchoolYears
                         Resolution = s.Curriculum.Resolution,
                         s.SchoolYearNumber,
                         s.CurriculumId,
-                        s.YearNumber 
+                        s.YearNumber,
+                        s.StartDate,
+                        s.EndDate
                     })
                     .ToListAsync();
 
@@ -48,6 +50,9 @@ namespace Repositorio.Repository.SchoolYears
                         CareerName = g.Key.CareerName,
                         Resolution = g.Key.Resolution,
                         SchoolYearNumber = g.Key.SchoolYearNumber,
+                        StartDate = g.First().StartDate,
+                        EndDate = g.First().EndDate,
+                        IsRegistrationClosed = DateTime.Today > g.First().EndDate.Date,
 
                         YearsFormatted = string.Join(", ", g.Select(x => $"{x.YearNumber}°").OrderBy(y => y))
                     })
@@ -270,6 +275,60 @@ namespace Repositorio.Repository.SchoolYears
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "Ocurrió un error al crear el ciclo lectivo.",
+                    Object = null
+                };
+            }
+        }
+
+        public async Task<ResponseDTO<string>> UpdateRegistrationDates(long id, UpdateSchoolYearRegistrationDatesDTO dates)
+        {
+            try
+            {
+                if (dates == null || dates.StartDate.Date >= dates.EndDate.Date)
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.BadRequest,
+                        Message = "La fecha de inicio debe ser anterior a la fecha de fin.",
+                        Object = null
+                    };
+
+                var selectedSchoolYear = await context.Set<SchoolYear>()
+                    .FirstOrDefaultAsync(schoolYear => schoolYear.Id == id && schoolYear.state);
+                if (selectedSchoolYear == null)
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.NotFound,
+                        Message = "Ciclo lectivo no encontrado.",
+                        Object = null
+                    };
+
+                var relatedSchoolYears = await context.Set<SchoolYear>()
+                    .Where(schoolYear => schoolYear.CurriculumId == selectedSchoolYear.CurriculumId
+                        && schoolYear.SchoolYearNumber == selectedSchoolYear.SchoolYearNumber
+                        && schoolYear.state)
+                    .ToListAsync();
+
+                foreach (var schoolYear in relatedSchoolYears)
+                {
+                    schoolYear.StartDate = dates.StartDate.Date;
+                    schoolYear.EndDate = dates.EndDate.Date;
+                }
+
+                await context.SaveChangesAsync();
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.OK,
+                    Message = "Fechas de inscripción actualizadas con éxito.",
+                    Object = "Fechas actualizadas."
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error al actualizar las fechas de inscripción del ciclo lectivo: {ex.Message}");
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.InternalServerError,
+                    Message = "Ocurrió un error al actualizar las fechas de inscripción.",
                     Object = null
                 };
             }

@@ -265,20 +265,24 @@ namespace Repositorio.Repository.Exams
                     SubjectName = exam.Subject!.Name,
                     Date = exam.Date,
                     Time = exam.Time,
-                    StudentCondition = enrollment.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Regular
-                        && enrollment.StudentSubjectDateExpiration.HasValue
-                        && enrollment.StudentSubjectDateExpiration.Value.Date < exam.Date.Date
+                    StudentCondition = enrollment.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.SinCursar
+                        || (enrollment.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Regular
+                            && enrollment.StudentSubjectDateExpiration.HasValue
+                            && enrollment.StudentSubjectDateExpiration.Value.Date < exam.Date.Date)
                             ? EnumStudentFileSubjectStatus.Libre.ToString()
                             : enrollment.StudentFileSubjectStatus.ToString(),
                     IsRegistered = activeRegistration?.FinalExamId == exam.Id,
                     RegisteredFileDivisionId = activeRegistration?.FinalExamId == exam.Id ? activeRegistration.FileDivisionId : null,
+                    IsRegistrationClosed = exam.Date.Date.Add(exam.Time.ToTimeSpan()).AddHours(-48) < now,
                     IsBlockedByAnotherTurn = (activeRegistration != null && activeRegistration.FinalExamId != exam.Id)
                         || (latestGradedExam != null && exam.Id != activeRegistration?.FinalExamId && !nextTurnExamIds.Contains(exam.Id)),
                     RegistrationBlockMessage = activeRegistration != null && activeRegistration.FinalExamId != exam.Id
                         ? "Debés cancelar tu inscripción actual para elegir otro turno."
                         : latestGradedExam != null && !nextTurnExamIds.Contains(exam.Id)
                             ? "Ya rendiste este espacio curricular. Podrás inscribirte en el próximo turno disponible."
-                            : null,
+                            : exam.Date.Date.Add(exam.Time.ToTimeSpan()).AddHours(-48) < now
+                                ? "El plazo de inscripción cerró. Solo podés inscribirte hasta 48 horas antes del examen."
+                                : null,
                     Tribunal = tribunals.Where(member => member.FinalExamId == exam.Id)
                         .OrderBy(member => member.FinalExamTribunalRole)
                         .Select(member => new StudentFinalExamTribunalDTO
@@ -316,6 +320,15 @@ namespace Repositorio.Repository.Exams
                 if (exam == null || exam.Date.Date < now.Date
                     || (exam.Date.Date == now.Date && exam.Time <= TimeOnly.FromDateTime(now)))
                     return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "La fecha de examen ya no está disponible.", Object = null };
+
+                var registrationDeadline = exam.Date.Date.Add(exam.Time.ToTimeSpan()).AddHours(-48);
+                if (now > registrationDeadline)
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.Conflict,
+                        Message = "El plazo de inscripción cerró. Solo podés inscribirte hasta 48 horas antes del examen.",
+                        Object = null
+                    };
 
                 var enrollment = await context.FileDivisions.FirstOrDefaultAsync(fd => fd.Id == fileDivisionId && fd.state
                     && fd.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado

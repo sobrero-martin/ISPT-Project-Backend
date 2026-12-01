@@ -554,6 +554,12 @@ namespace BD.Migrations
                     b.Property<long>("CurriculumId")
                         .HasColumnType("bigint");
 
+                    b.Property<int>("DocumentationRiskFollowUpStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasSentinel(1);
+
                     b.Property<long>("FileId")
                         .HasColumnType("bigint");
 
@@ -604,6 +610,12 @@ namespace BD.Migrations
 
                     b.Property<int>("StudentFileSubjectStatus")
                         .HasColumnType("int");
+
+                    b.Property<int>("StudentRiskFollowUpStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasSentinel(1);
 
                     b.Property<DateTime?>("StudentSubjectDateExpiration")
                         .HasColumnType("datetime(6)");

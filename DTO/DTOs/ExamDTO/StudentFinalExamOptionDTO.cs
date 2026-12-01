@@ -10,6 +10,7 @@ public class StudentFinalExamOptionDTO
     public string StudentCondition { get; set; } = string.Empty;
     public bool IsRegistered { get; set; }
     public long? RegisteredFileDivisionId { get; set; }
+    public bool IsRegistrationClosed { get; set; }
     public bool IsBlockedByAnotherTurn { get; set; }
     public string? RegistrationBlockMessage { get; set; }
     public List<StudentFinalExamTribunalDTO> Tribunal { get; set; } = [];

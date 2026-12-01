@@ -11,5 +11,8 @@ namespace DTO.DTOs.SchoolYearDTO
         public string Resolution { get; set; }
         public int SchoolYearNumber { get; set; }
         public string YearsFormatted { get; set; } = string.Empty;
+        public DateTime StartDate { get; set; }
+        public DateTime EndDate { get; set; }
+        public bool IsRegistrationClosed { get; set; }
     }
 }

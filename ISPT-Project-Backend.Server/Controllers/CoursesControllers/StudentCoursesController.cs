@@ -30,6 +30,14 @@ namespace ISPT_Project_Backend.Server.Controllers.CoursesControllers
             return StatusCode((int)res.StatusCode, res);
         }
 
+        [HttpPut("file-divisions/{fileDivisionId:long}/regularity")]
+        [Authorize(Roles = "Directivo")]
+        public async Task<ActionResult<ResponseDTO<string>>> ExtendRegularity(long fileDivisionId, [FromBody] ExtendRegularityDTO request)
+        {
+            var response = await studentCourses.ExtendRegularity(fileDivisionId, request.NewExpirationDate);
+            return StatusCode((int)response.StatusCode, response);
+        }
+
         // INSCRIPTIONS
         [HttpGet("get-careers")]
         [Authorize(Roles = "Estudiante")]

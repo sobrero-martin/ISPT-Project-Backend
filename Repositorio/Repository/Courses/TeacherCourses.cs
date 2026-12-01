@@ -111,21 +111,33 @@ public class TeacherCourses : ITeacherCourses
                 })
                 .ToListAsync();
 
+            var evaluationIds = await bbdd.DivisionExams.AsNoTracking()
+                .Where(evaluation => evaluation.DivisionId == divisionId && evaluation.state)
+                .Select(evaluation => evaluation.Id)
+                .ToListAsync();
+            var enrollmentIds = enrollments.Select(enrollment => enrollment.Id).ToList();
+            var courseGrades = await bbdd.Grades.AsNoTracking()
+                .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId)
+                    && evaluationIds.Contains(grade.DivisionExamId))
+                .ToListAsync();
+            var courseAttendance = await bbdd.Attendances.AsNoTracking()
+                .Where(item => item.state && item.AttendanceDay.state
+                    && enrollmentIds.Contains(item.FileDivisionId)
+                    && item.Status != DTO.ENUM.EnumAttendanceStatus.Pendiente)
+                .ToListAsync();
+
             var students = new List<CourseStudentDTO>();
             foreach (var enrollment in enrollments)
             {
-                var grades = await bbdd.Grades.AsNoTracking()
-                    .Where(grade => grade.state && grade.FileDivisionId == enrollment.Id)
+                var grades = courseGrades
+                    .Where(grade => grade.FileDivisionId == enrollment.Id)
                     .Select(grade => (double)grade.GradeNumber)
-                    .ToListAsync();
+                    .ToList();
 
-                var attendance = await bbdd.Attendances.AsNoTracking()
-                    .Where(item => item.state && item.AttendanceDay.state
-                        && item.FileDivisionId == enrollment.Id
-                        && item.Status != DTO.ENUM.EnumAttendanceStatus.Pendiente)
+                var attendance = courseAttendance
+                    .Where(item => item.FileDivisionId == enrollment.Id)
                     .Select(item => item.Status)
-                    .ToListAsync();
-
+                    .ToList();
                 students.Add(new CourseStudentDTO
                 {
                     FileDivisionId = enrollment.Id,
@@ -264,8 +276,11 @@ public class TeacherCourses : ITeacherCourses
 
         foreach (var enrollment in enrollments)
         {
-            enrollment.StudentFileSubjectStatus = CourseStatusCalculator.Calculate(
+            var calculatedStatus = CourseStatusCalculator.Calculate(
                 enrollment.Id, exams, grades, attendance);
+            enrollment.StudentFileSubjectStatus = calculatedStatus == DTO.ENUM.EnumStudentFileSubjectStatus.SinCursar
+                ? DTO.ENUM.EnumStudentFileSubjectStatus.Libre
+                : calculatedStatus;
             enrollment.StudentSubjectDateExpiration = enrollment.StudentFileSubjectStatus is DTO.ENUM.EnumStudentFileSubjectStatus.Regular
                 or DTO.ENUM.EnumStudentFileSubjectStatus.Promocional
                 ? expirationDate

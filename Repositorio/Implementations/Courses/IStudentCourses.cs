@@ -12,4 +12,5 @@ public interface IStudentCourses
     Task<ResponseDTO<string>> Inscription(StudentInscriptionDTO inscription, long studentId);
     Task<ResponseDTO<List<ScheduleInscriptionDTO>>> GetAllDivisionSchedules(List<long> divisionIds);
     Task<ResponseDTO<List<DTO.DTOs.StudentsDTO.StudentSubjectDTO>>> GetCoursesByStudentId(long fileId);
+    Task<ResponseDTO<string>> ExtendRegularity(long fileDivisionId, DateTime newExpirationDate);
 }

@@ -10,6 +10,7 @@ public class InscriptionRequestDTO
     public string LastName { get; set; } = string.Empty;
     public int PendingDivisionsCount { get; set; }
     public bool IsCompleted { get; set; }
+    public bool IsRegistrationClosed { get; set; }
     public List<InscriptionRequestDivisionDTO> Divisions { get; set; } = new();
 }
 

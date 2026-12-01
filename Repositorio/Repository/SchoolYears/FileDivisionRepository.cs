@@ -98,7 +98,7 @@ namespace Repositorio.Repository.SchoolYears
             {
                 var schoolYear = await context.SchoolYears.AsNoTracking()
                     .Where(year => year.Id == schoolYearId && year.state)
-                    .Select(year => new { year.CurriculumId, year.SchoolYearNumber })
+                    .Select(year => new { year.CurriculumId, year.SchoolYearNumber, year.EndDate })
                     .FirstOrDefaultAsync();
                 if (schoolYear == null)
                     return new ResponseDTO<List<InscriptionRequestDTO>> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró el ciclo lectivo.", Object = null };
@@ -107,6 +107,9 @@ namespace Repositorio.Repository.SchoolYears
                     .Where(year => year.CurriculumId == schoolYear.CurriculumId && year.SchoolYearNumber == schoolYear.SchoolYearNumber && year.state)
                     .Select(year => year.Id)
                     .ToListAsync();
+                var isRegistrationClosed = DateTime.Today > schoolYear.EndDate.Date;
+                if (isRegistrationClosed)
+                    await RejectPendingRequestsAsync(schoolYearIds);
 
                 var requests = await context.FileDivisions.AsNoTracking()
                     .Where(request => request.state && schoolYearIds.Contains(request.Division!.SchoolYearId))
@@ -138,6 +141,7 @@ namespace Repositorio.Repository.SchoolYears
                         LastName = group.Key.Lastname,
                         PendingDivisionsCount = group.Count(request => request.Status == EnumFileDivisionAdmitedStatus.Pendiente),
                         IsCompleted = group.All(request => request.Status != EnumFileDivisionAdmitedStatus.Pendiente),
+                        IsRegistrationClosed = isRegistrationClosed,
                         Divisions = group.Select(request => new InscriptionRequestDivisionDTO
                         {
                             FileDivisionId = request.Id,
@@ -176,7 +180,7 @@ namespace Repositorio.Repository.SchoolYears
 
                 var schoolYear = await context.SchoolYears.AsNoTracking()
                     .Where(year => year.Id == schoolYearId && year.state)
-                    .Select(year => new { year.CurriculumId, year.SchoolYearNumber })
+                    .Select(year => new { year.CurriculumId, year.SchoolYearNumber, year.EndDate })
                     .FirstOrDefaultAsync();
                 if (schoolYear == null)
                     return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró el ciclo lectivo.", Object = null };
@@ -185,6 +189,18 @@ namespace Repositorio.Repository.SchoolYears
                     .Where(year => year.CurriculumId == schoolYear.CurriculumId && year.SchoolYearNumber == schoolYear.SchoolYearNumber && year.state)
                     .Select(year => year.Id)
                     .ToListAsync();
+                if (DateTime.Today > schoolYear.EndDate.Date)
+                {
+                    await RejectPendingRequestsAsync(schoolYearIds);
+                    await transaction.CommitAsync();
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.Conflict,
+                        Message = "El período de inscripción finalizó. Las solicitudes pendientes fueron rechazadas automáticamente y solo se pueden consultar.",
+                        Object = null
+                    };
+                }
+
                 var decisionIds = review.Decisions.Select(decision => decision.FileDivisionId).ToList();
                 var requestsToUpdate = await context.FileDivisions
                     .Where(request => request.state && decisionIds.Contains(request.Id)
@@ -208,6 +224,23 @@ namespace Repositorio.Repository.SchoolYears
                 Console.WriteLine($"Error al guardar decisiones de inscripción: {ex.Message}");
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "Error al guardar las decisiones de inscripción.", Object = null };
             }
+        }
+
+        private async Task<int> RejectPendingRequestsAsync(IReadOnlyCollection<long> schoolYearIds)
+        {
+            var pendingRequests = await context.FileDivisions
+                .Where(request => request.state
+                    && schoolYearIds.Contains(request.Division!.SchoolYearId)
+                    && request.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Pendiente)
+                .ToListAsync();
+
+            foreach (var request in pendingRequests)
+                request.FileDivisionAdmitedStatus = EnumFileDivisionAdmitedStatus.Rechazado;
+
+            if (pendingRequests.Count > 0)
+                await context.SaveChangesAsync();
+
+            return pendingRequests.Count;
         }
     }
 }

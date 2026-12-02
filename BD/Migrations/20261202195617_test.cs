@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace BD.Migrations
 {
     /// <inheritdoc />
-    public partial class newBD : Migration
+    public partial class test : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -1122,7 +1122,7 @@ namespace BD.Migrations
             migrationBuilder.InsertData(
                 table: "AspNetUsers",
                 columns: new[] { "Id", "AccessFailedCount", "ConcurrencyStamp", "Email", "EmailConfirmed", "LockoutEnabled", "LockoutEnd", "NormalizedEmail", "NormalizedUserName", "PasswordHash", "PhoneNumber", "PhoneNumberConfirmed", "SecurityStamp", "TwoFactorEnabled", "UserName" },
-                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "440f552c-45ed-4d95-bff6-0f67cbade918", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAEExVgCZ/r1KjWHX/96HOBD3HXOx8jao0B7JsvDPj3DxfFJdmxxoZSIQuaoYv0grUog==", null, false, "12fbbd27-bab7-41e1-a7ea-78031524df70", false, "SuperadminISPT-2026" });
+                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "75b6b11b-00eb-4dec-8903-008e5a6ba200", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAELKGFn+0Ac+yZN19Wj2NwQAFgl6o/30vU5P79R54HFE5WRfDhV39EXEfyB97PW3XEA==", null, false, "83377960-d9b9-47f2-94c9-8c7221b44636", false, "SuperadminISPT-2026" });
 
             migrationBuilder.InsertData(
                 table: "AspNetUserRoles",

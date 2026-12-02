@@ -48,6 +48,41 @@ public class TeacherCoursesController :  ControllerBase
         return StatusCode((int)res.StatusCode, res);
     }
 
+    [HttpGet("attendance/courses")]
+    [Authorize(Roles = "Preceptor_Auxiliar")]
+    public async Task<IActionResult> GetAttendanceCourses()
+    {
+        var courses = await db.Divisions.AsNoTracking()
+            .Where(d => d.state && d.DivisionTemplate != null
+                && d.SchoolYear != null && d.SchoolYear.state)
+            .OrderByDescending(d => d.SchoolYear!.SchoolYearNumber)
+            .ThenBy(d => d.DivisionTemplate!.Subject!.Name)
+            .ThenBy(d => d.DivisionTemplate!.Name)
+            .Select(d => new AttendanceCourseDTO
+            {
+                DivisionId = d.Id,
+                IsClosed = d.DivisionState == "Closed",
+                Division = d.DivisionTemplate!.Name,
+                Subject = d.DivisionTemplate.Subject!.Name,
+                SchoolYear = d.SchoolYear!.SchoolYearNumber,
+                Career = d.DivisionTemplate.Subject.Curriculum!.Career!.Name,
+                Curriculum = d.DivisionTemplate.Subject.Curriculum.Resolution,
+                Teacher = db.TeacherDivisions
+                    .Where(td => td.state && td.DivisionId == d.DivisionTemplateId)
+                    .OrderBy(td => td.TeacherStatus)
+                    .Select(td => td.Teacher.Lastname + ", " + td.Teacher.Firstname)
+                    .FirstOrDefault()
+            })
+            .ToListAsync();
+
+        return Ok(new ResponseDTO<List<AttendanceCourseDTO>>
+        {
+            StatusCode = System.Net.HttpStatusCode.OK,
+            Message = "Cursos disponibles para asistencia.",
+            Object = courses
+        });
+    }
+
     [HttpGet("{divisionId:long}/students")]
     [Authorize(Roles = "Docente")]
     public async Task<IActionResult> GetStudentsByDivisionId(long divisionId)
@@ -133,7 +168,7 @@ public class TeacherCoursesController :  ControllerBase
 
     // SCHEDULE
     [HttpGet("schedules/{divisionId:long}")]
-    [Authorize(Roles = "Docente")]
+    [Authorize(Roles = "Docente,Preceptor_Auxiliar")]
     public async Task<ActionResult<ResponseDTO<ScheduleDTO>>> GetSchedulesByDivisionId(long divisionId)
     {
         var res = await teacherCoursesRepository.GetScheduleByDivisionId(divisionId);
@@ -141,12 +176,35 @@ public class TeacherCoursesController :  ControllerBase
     }
 
     // ATTENDANCE
+    [HttpGet("attendance/{divisionId:long}/status")]
+    [Authorize(Roles = "Docente,Preceptor_Auxiliar")]
+    public async Task<IActionResult> GetAttendanceCourseStatus(long divisionId)
+    {
+        var isClosed = await db.Divisions.AsNoTracking()
+            .Where(d => d.Id == divisionId && d.state)
+            .Select(d => (bool?)(d.DivisionState == "Closed"))
+            .FirstOrDefaultAsync();
+        if (!isClosed.HasValue)
+            return NotFound(new ResponseDTO<bool>
+            {
+                StatusCode = System.Net.HttpStatusCode.NotFound,
+                Message = "No se encontró el curso.",
+                Object = false
+            });
+        return Respond(new ResponseDTO<bool>
+        {
+            StatusCode = System.Net.HttpStatusCode.OK,
+            Message = "Estado del curso cargado.",
+            Object = isClosed.Value
+        });
+    }
+
     [HttpGet("attendance/{divisionId:long}")]
-    [Authorize(Roles = "Docente")]
+    [Authorize(Roles = "Docente,Preceptor_Auxiliar")]
     public async Task<IActionResult> GetAttendanceDays(long divisionId) => Respond(await attendanceRepository.GetDays(divisionId));
 
     [HttpPost("attendance/{divisionId:long}/today")]
-    [Authorize(Roles = "Docente")]
+    [Authorize(Roles = "Docente,Preceptor_Auxiliar")]
     public async Task<IActionResult> CreateAttendanceDay(long divisionId, [FromQuery] DateTime date)
     {
         if (await IsClosed(divisionId)) return ClosedResponse();
@@ -163,13 +221,20 @@ public class TeacherCoursesController :  ControllerBase
     }
 
     [HttpGet("attendance/day/{dayId:long}")]
-    [Authorize(Roles = "Docente")]
+    [Authorize(Roles = "Docente,Preceptor_Auxiliar")]
     public async Task<IActionResult> GetDailyAttendance(long dayId) => Respond(await attendanceRepository.GetDaily(dayId));
 
     [HttpPut("attendance/day/{dayId:long}")]
-    [Authorize(Roles = "Docente")]
+    [Authorize(Roles = "Docente,Preceptor_Auxiliar")]
     public async Task<IActionResult> UpdateDailyAttendance(long dayId, List<AttendanceUpdateDTO> data)
     {
+        if (User.IsInRole("Preceptor_Auxiliar") && data.Any(item => item.Status == "Justificado"))
+            return BadRequest(new ResponseDTO<string>
+            {
+                StatusCode = System.Net.HttpStatusCode.BadRequest,
+                Message = "El preceptor auxiliar solo puede marcar presente o ausente.",
+                Object = null
+            });
         var divisionId = await db.AttendanceDays.Where(d => d.Id == dayId).Select(d => (long?)d.DivisionId).FirstOrDefaultAsync();
         if (divisionId.HasValue && await IsClosed(divisionId.Value)) return ClosedResponse();
         return Respond(await attendanceRepository.UpdateDaily(dayId, data));

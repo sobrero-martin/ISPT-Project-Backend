@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace BD.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261202182023_newBD")]
-    partial class newBD
+    [Migration("20261202195617_test")]
+    partial class test
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1462,15 +1462,15 @@ namespace BD.Migrations
                         {
                             Id = "ae65a54a-aab5-4d0c-aa17-554334b49e8c",
                             AccessFailedCount = 0,
-                            ConcurrencyStamp = "440f552c-45ed-4d95-bff6-0f67cbade918",
+                            ConcurrencyStamp = "75b6b11b-00eb-4dec-8903-008e5a6ba200",
                             Email = "",
                             EmailConfirmed = true,
                             LockoutEnabled = false,
                             NormalizedEmail = "",
                             NormalizedUserName = "SUPERADMINISPT-2026",
-                            PasswordHash = "AQAAAAIAAYagAAAAEExVgCZ/r1KjWHX/96HOBD3HXOx8jao0B7JsvDPj3DxfFJdmxxoZSIQuaoYv0grUog==",
+                            PasswordHash = "AQAAAAIAAYagAAAAELKGFn+0Ac+yZN19Wj2NwQAFgl6o/30vU5P79R54HFE5WRfDhV39EXEfyB97PW3XEA==",
                             PhoneNumberConfirmed = false,
-                            SecurityStamp = "12fbbd27-bab7-41e1-a7ea-78031524df70",
+                            SecurityStamp = "83377960-d9b9-47f2-94c9-8c7221b44636",
                             TwoFactorEnabled = false,
                             UserName = "SuperadminISPT-2026"
                         });

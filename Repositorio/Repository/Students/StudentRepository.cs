@@ -147,6 +147,10 @@ public class StudentRepository : PersonRepository, IStudentRepository
                         || attendance.Status == EnumAttendanceStatus.Justificado)
                 })
                 .ToDictionaryAsync(metric => metric.FileDivisionId);
+            var divisionsWithRecordedAttendance = enrollments
+                .Where(enrollment => attendanceByEnrollment.ContainsKey(enrollment.FileDivisionId))
+                .Select(enrollment => enrollment.DivisionId)
+                .ToHashSet();
 
             var gradesByEnrollment = await bbdd.Grades.AsNoTracking()
                 .Where(grade => grade.state
@@ -164,6 +168,12 @@ public class StudentRepository : PersonRepository, IStudentRepository
             var gradesByEnrollmentLookup = gradesByEnrollment
                 .GroupBy(grade => grade.FileDivisionId)
                 .ToDictionary(group => group.Key, group => group.ToList());
+            var divisionsWithRecordedGrades = gradesByEnrollment
+                .Join(enrollments,
+                    grade => grade.FileDivisionId,
+                    enrollment => enrollment.FileDivisionId,
+                    (_, enrollment) => enrollment.DivisionId)
+                .ToHashSet();
 
             var rows = new List<StudentInDangerDTO>(enrollments.Count);
             foreach (var enrollment in enrollments)
@@ -196,7 +206,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
                         causes.Add($"Promedio regular: {average.Value:0.##}");
                     }
                 }
-                else
+                else if (divisionsWithRecordedGrades.Contains(enrollment.DivisionId))
                 {
                     riskScore++;
                     causes.Add("Sin evaluaciones registradas");
@@ -220,7 +230,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
                         causes.Add($"Asistencia regular: {attendancePercentage:0.#}%");
                     }
                 }
-                else
+                else if (divisionsWithRecordedAttendance.Contains(enrollment.DivisionId))
                 {
                     riskScore++;
                     causes.Add("Sin registros de asistencia");
@@ -332,7 +342,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
                     CareerName = enrollment.Enrollment.CareerName,
                     SubjectName = string.Empty,
                     TeacherName = string.Empty,
-                    Risk = enrollment.MissingDocuments.Count >= 3 ? "Alto" : "Medio",
+                    Risk = enrollment.MissingDocuments.Count >= 3 ? "Medio" : "Bajo",
                     Causes = $"Falta documentación ({enrollment.MissingDocuments.Count}): {string.Join(", ", enrollment.MissingDocuments)}",
                     Status = enrollment.Enrollment.DocumentationStatus.ToString()
                 });

@@ -231,28 +231,24 @@ namespace Repositorio.Repository.Careers
             TimeOnly endTime,
             long? excludedScheduleTemplateId = null)
         {
-            var targetCurriculum = await context.Set<DivisionTemplate>()
-                .AsNoTracking()
-                .Where(division => division.Id == divisionTemplateId)
-                .Select(division => new
-                {
-                    CareerYear = division.Subject!.Year,
-                    CurriculumId = division.Subject.CurriculumId
-                })
-                .FirstOrDefaultAsync();
-
-            if (targetCurriculum == null) return null;
-
             var conflict = await (
-                from assignment in context.TeacherDivisions.AsNoTracking()
+                from targetAssignment in context.TeacherDivisions.AsNoTracking()
+                join assignment in context.TeacherDivisions.AsNoTracking()
+                    on targetAssignment.TeacherId equals assignment.TeacherId
                 join existingSchedule in context.Set<ScheduleTemplate>().AsNoTracking()
                     on assignment.DivisionId equals existingSchedule.DivisionTemplateId
-                where assignment.state
+                where targetAssignment.state
+                    && targetAssignment.DivisionId == divisionTemplateId
+                    && targetAssignment.TeacherStatus == EnumTeacherStatus.Titular
+                    && targetAssignment.EndDate == null
+                    && assignment.state
                     && assignment.TeacherStatus == EnumTeacherStatus.Titular
                     && assignment.EndDate == null
                     && assignment.DivisionId != divisionTemplateId
-                    && assignment.Division.Subject!.Year == targetCurriculum.CareerYear
-                    && assignment.Division.Subject.CurriculumId == targetCurriculum.CurriculumId
+                    && (assignment.Division.Subject!.Curriculum!.CareerId
+                            != targetAssignment.Division.Subject!.Curriculum!.CareerId
+                        || assignment.Division.Subject.CurriculumId
+                            == targetAssignment.Division.Subject.CurriculumId)
                     && existingSchedule.state
                     && existingSchedule.DivisionTemplateId != divisionTemplateId
                     && existingSchedule.Day == day
@@ -263,13 +259,14 @@ namespace Repositorio.Repository.Careers
                 {
                     TeacherName = assignment.Teacher.Firstname + " " + assignment.Teacher.Lastname,
                     SubjectName = assignment.Division.Subject!.Name,
-                    DivisionName = assignment.Division.Name
+                    DivisionName = assignment.Division.Name,
+                    CareerName = assignment.Division.Subject.Curriculum!.Career!.Name
                 })
                 .FirstOrDefaultAsync();
 
             if (conflict == null) return null;
 
-            return $"El horario se superpone con el de {conflict.TeacherName} en {conflict.SubjectName} ({conflict.DivisionName}).";
+            return $"El horario se superpone con el de {conflict.TeacherName} en {conflict.SubjectName} ({conflict.DivisionName}) de la carrera {conflict.CareerName}.";
         }
     }
 }

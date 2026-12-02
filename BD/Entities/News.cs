@@ -12,4 +12,6 @@ public class News : BaseEntity
 
     public long? AuthorPersonId { get; set; }
     public Person? AuthorPerson { get; set; }
+
+    public DateTime? ExpiresAt { get; set; }
 }

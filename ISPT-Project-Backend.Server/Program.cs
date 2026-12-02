@@ -107,6 +107,7 @@ builder.Services.AddScoped<IGradesRepository, GradesRepository>();
 builder.Services.AddScoped<IAttendanceRepository, AttendanceRepository>();
 builder.Services.AddHostedService<InscriptionRequestClosureService>();
 builder.Services.AddHostedService<RegularityExpirationService>();
+builder.Services.AddHostedService<NewsExpirationService>();
 
 builder.Services.AddAuthorization();
 

@@ -547,6 +547,7 @@ namespace BD.Migrations
                         .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn),
                     FileId = table.Column<long>(type: "bigint", nullable: false),
                     CurriculumId = table.Column<long>(type: "bigint", nullable: false),
+                    DocumentationRiskFollowUpStatus = table.Column<int>(type: "int", nullable: false, defaultValue: 1),
                     state = table.Column<bool>(type: "tinyint(1)", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime(6)", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime(6)", nullable: true),
@@ -860,6 +861,7 @@ namespace BD.Migrations
                     FileDivisionAdmitedStatus = table.Column<int>(type: "int", nullable: false),
                     StudentFileSubjectStatus = table.Column<int>(type: "int", nullable: false),
                     StudentSubjectDateExpiration = table.Column<DateTime>(type: "datetime(6)", nullable: true),
+                    StudentRiskFollowUpStatus = table.Column<int>(type: "int", nullable: false, defaultValue: 1),
                     FileDivisionObservations = table.Column<string>(type: "longtext", nullable: true)
                         .Annotation("MySql:CharSet", "utf8mb4"),
                     state = table.Column<bool>(type: "tinyint(1)", nullable: false),
@@ -1086,7 +1088,7 @@ namespace BD.Migrations
             migrationBuilder.InsertData(
                 table: "AspNetUsers",
                 columns: new[] { "Id", "AccessFailedCount", "ConcurrencyStamp", "Email", "EmailConfirmed", "LockoutEnabled", "LockoutEnd", "NormalizedEmail", "NormalizedUserName", "PasswordHash", "PhoneNumber", "PhoneNumberConfirmed", "SecurityStamp", "TwoFactorEnabled", "UserName" },
-                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "de88cecf-fa50-4fe1-861e-342f41541b60", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAEDDaEBnUTmB+kF7JQ7KL+8Beg1zJddS/V66teBVa8Kpxx2NnYho8wLZM54eZ2aRcOA==", null, false, "19c933cb-46b6-4c8c-8a27-956652a55ed7", false, "SuperadminISPT-2026" });
+                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "9152be04-f7ee-408d-89c2-e6302af9065e", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAEBmbhZLbpW2wbbAaMoE3UPfUrb9HfBWW+uC1bWLkLl+qX+t1Pbo9Em4/AJ6IpAbt7w==", null, false, "f90af276-8991-4e29-8bdd-d3b284a32e3c", false, "SuperadminISPT-2026" });
 
             migrationBuilder.InsertData(
                 table: "AspNetUserRoles",

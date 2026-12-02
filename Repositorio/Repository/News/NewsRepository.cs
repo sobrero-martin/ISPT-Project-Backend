@@ -19,9 +19,10 @@ public class NewsRepository : INewsRepository
 
     public async Task<ResponseDTO<List<NewsDTO>>> GetAll()
     {
+        var now = DateTime.UtcNow;
         var records = await context.News
             .AsNoTracking()
-            .Where(item => item.state)
+            .Where(item => item.state && (!item.ExpiresAt.HasValue || item.ExpiresAt.Value > now))
             .OrderByDescending(item => item.CreatedAt)
             .Select(item => new
             {
@@ -29,6 +30,7 @@ public class NewsRepository : INewsRepository
                 Title = item.Title,
                 Content = item.Content,
                 CreatedAt = item.CreatedAt,
+                ExpiresAt = item.ExpiresAt,
                 item.CreatedBy,
                 AuthorName = item.AuthorPerson == null
                     ? null
@@ -52,6 +54,9 @@ public class NewsRepository : INewsRepository
             Title = item.Title,
             Content = item.Content,
             CreatedAt = item.CreatedAt,
+            ExpiresAt = item.ExpiresAt.HasValue
+                ? DateTime.SpecifyKind(item.ExpiresAt.Value, DateTimeKind.Utc)
+                : null,
             AuthorName = item.AuthorName ?? usernames.GetValueOrDefault(item.CreatedBy.ToString())
         }).ToList();
 
@@ -82,7 +87,10 @@ public class NewsRepository : INewsRepository
             Title = title,
             Content = content,
             CreatedBy = createdBy,
-            AuthorPersonId = authorPersonId
+            AuthorPersonId = authorPersonId,
+            ExpiresAt = newsPostDTO.ExpirationHours.HasValue
+                ? DateTime.UtcNow.AddHours(newsPostDTO.ExpirationHours.Value)
+                : null
         };
 
         if (authorPersonId.HasValue)
@@ -104,6 +112,7 @@ public class NewsRepository : INewsRepository
                 Title = news.Title,
                 Content = news.Content,
                 CreatedAt = news.CreatedAt,
+                ExpiresAt = news.ExpiresAt,
                 AuthorName = authorName
             }
         };

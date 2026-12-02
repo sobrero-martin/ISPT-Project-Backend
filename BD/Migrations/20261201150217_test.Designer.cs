@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace BD.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261130211215_test")]
+    [Migration("20261201150217_test")]
     partial class test
     {
         /// <inheritdoc />
@@ -557,6 +557,11 @@ namespace BD.Migrations
                     b.Property<long>("CurriculumId")
                         .HasColumnType("bigint");
 
+                    b.Property<int>("DocumentationRiskFollowUpStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<long>("FileId")
                         .HasColumnType("bigint");
 
@@ -607,6 +612,11 @@ namespace BD.Migrations
 
                     b.Property<int>("StudentFileSubjectStatus")
                         .HasColumnType("int");
+
+                    b.Property<int>("StudentRiskFollowUpStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTime?>("StudentSubjectDateExpiration")
                         .HasColumnType("datetime(6)");
@@ -1426,15 +1436,15 @@ namespace BD.Migrations
                         {
                             Id = "ae65a54a-aab5-4d0c-aa17-554334b49e8c",
                             AccessFailedCount = 0,
-                            ConcurrencyStamp = "de88cecf-fa50-4fe1-861e-342f41541b60",
+                            ConcurrencyStamp = "9152be04-f7ee-408d-89c2-e6302af9065e",
                             Email = "",
                             EmailConfirmed = true,
                             LockoutEnabled = false,
                             NormalizedEmail = "",
                             NormalizedUserName = "SUPERADMINISPT-2026",
-                            PasswordHash = "AQAAAAIAAYagAAAAEDDaEBnUTmB+kF7JQ7KL+8Beg1zJddS/V66teBVa8Kpxx2NnYho8wLZM54eZ2aRcOA==",
+                            PasswordHash = "AQAAAAIAAYagAAAAEBmbhZLbpW2wbbAaMoE3UPfUrb9HfBWW+uC1bWLkLl+qX+t1Pbo9Em4/AJ6IpAbt7w==",
                             PhoneNumberConfirmed = false,
-                            SecurityStamp = "19c933cb-46b6-4c8c-8a27-956652a55ed7",
+                            SecurityStamp = "f90af276-8991-4e29-8bdd-d3b284a32e3c",
                             TwoFactorEnabled = false,
                             UserName = "SuperadminISPT-2026"
                         });

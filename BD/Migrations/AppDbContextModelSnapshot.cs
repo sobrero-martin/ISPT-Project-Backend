@@ -377,6 +377,9 @@ namespace BD.Migrations
                     b.Property<int>("Number")
                         .HasColumnType("int");
 
+                    b.Property<long?>("RecoveredEvaluationId")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Type")
                         .HasColumnType("int");
 
@@ -392,6 +395,8 @@ namespace BD.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("DivisionId");
+
+                    b.HasIndex("RecoveredEvaluationId");
 
                     b.ToTable("DivisionExams");
                 });
@@ -836,11 +841,11 @@ namespace BD.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<DateTime?>("ExpiresAt")
-                        .HasColumnType("datetime(6)");
-
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -1129,6 +1134,21 @@ namespace BD.Migrations
                     b.ToTable("TeacherDivisions");
                 });
 
+            modelBuilder.Entity("BD.Entities.DivisionExamRecoveryStudent", b =>
+                {
+                    b.Property<long>("DivisionExamId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("FileDivisionId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("DivisionExamId", "FileDivisionId");
+
+                    b.HasIndex("FileDivisionId");
+
+                    b.ToTable("DivisionExamRecoveryStudents");
+                });
+
             modelBuilder.Entity("BD.Entities.FinalExamTribunal", b =>
                 {
                     b.Property<long>("Id")
@@ -1190,6 +1210,9 @@ namespace BD.Migrations
 
                     b.Property<long>("DivisionId")
                         .HasColumnType("bigint");
+
+                    b.Property<bool>("IsFinalized")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<int?>("PageNumber")
                         .HasColumnType("int");
@@ -1436,15 +1459,15 @@ namespace BD.Migrations
                         {
                             Id = "ae65a54a-aab5-4d0c-aa17-554334b49e8c",
                             AccessFailedCount = 0,
-                            ConcurrencyStamp = "9152be04-f7ee-408d-89c2-e6302af9065e",
+                            ConcurrencyStamp = "440f552c-45ed-4d95-bff6-0f67cbade918",
                             Email = "",
                             EmailConfirmed = true,
                             LockoutEnabled = false,
                             NormalizedEmail = "",
                             NormalizedUserName = "SUPERADMINISPT-2026",
-                            PasswordHash = "AQAAAAIAAYagAAAAEBmbhZLbpW2wbbAaMoE3UPfUrb9HfBWW+uC1bWLkLl+qX+t1Pbo9Em4/AJ6IpAbt7w==",
+                            PasswordHash = "AQAAAAIAAYagAAAAEExVgCZ/r1KjWHX/96HOBD3HXOx8jao0B7JsvDPj3DxfFJdmxxoZSIQuaoYv0grUog==",
                             PhoneNumberConfirmed = false,
-                            SecurityStamp = "f90af276-8991-4e29-8bdd-d3b284a32e3c",
+                            SecurityStamp = "12fbbd27-bab7-41e1-a7ea-78031524df70",
                             TwoFactorEnabled = false,
                             UserName = "SuperadminISPT-2026"
                         });
@@ -1647,7 +1670,14 @@ namespace BD.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("BD.Entidades.DivisionExam", "RecoveredEvaluation")
+                        .WithMany()
+                        .HasForeignKey("RecoveredEvaluationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Division");
+
+                    b.Navigation("RecoveredEvaluation");
                 });
 
             modelBuilder.Entity("BD.Entidades.DivisionTemplate", b =>
@@ -1852,6 +1882,25 @@ namespace BD.Migrations
                     b.Navigation("Teacher");
                 });
 
+            modelBuilder.Entity("BD.Entities.DivisionExamRecoveryStudent", b =>
+                {
+                    b.HasOne("BD.Entidades.DivisionExam", "DivisionExam")
+                        .WithMany("RecoveryStudents")
+                        .HasForeignKey("DivisionExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BD.Entidades.FileDivision", "FileDivision")
+                        .WithMany()
+                        .HasForeignKey("FileDivisionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DivisionExam");
+
+                    b.Navigation("FileDivision");
+                });
+
             modelBuilder.Entity("BD.Entities.FinalExamTribunal", b =>
                 {
                     b.HasOne("BD.Entidades.FinalExam", "FinalExam")
@@ -1966,6 +2015,11 @@ namespace BD.Migrations
             modelBuilder.Entity("BD.Entidades.AttendanceDay", b =>
                 {
                     b.Navigation("Attendances");
+                });
+
+            modelBuilder.Entity("BD.Entidades.DivisionExam", b =>
+                {
+                    b.Navigation("RecoveryStudents");
                 });
 
             modelBuilder.Entity("BD.Entidades.File", b =>

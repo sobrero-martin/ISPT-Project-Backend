@@ -31,6 +31,7 @@ namespace BD
         public DbSet<Attendance> Attendances { get; set; }
         public DbSet<Grade> Grades { get; set; }
         public DbSet<DivisionExam> DivisionExams { get; set; }
+        public DbSet<DivisionExamRecoveryStudent> DivisionExamRecoveryStudents { get; set; }
         public DbSet<Division> Divisions { get; set; }
         public DbSet<DivisionTemplate> DivisionTemplates { get; set; }
         public DbSet<ScheduleTemplate> ScheduleTemplates { get; set; }
@@ -53,6 +54,23 @@ namespace BD
         {
             base.OnModelCreating(builder);
             builder.Entity<IEFIGrade>().HasKey(x => new { x.IEFIId, x.FileDivisionId });
+            builder.Entity<DivisionExam>()
+                .HasOne(evaluation => evaluation.RecoveredEvaluation)
+                .WithMany()
+                .HasForeignKey(evaluation => evaluation.RecoveredEvaluationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            builder.Entity<DivisionExamRecoveryStudent>()
+                .HasKey(item => new { item.DivisionExamId, item.FileDivisionId });
+            builder.Entity<DivisionExamRecoveryStudent>()
+                .HasOne(item => item.DivisionExam)
+                .WithMany(evaluation => evaluation.RecoveryStudents)
+                .HasForeignKey(item => item.DivisionExamId)
+                .OnDelete(DeleteBehavior.Cascade);
+            builder.Entity<DivisionExamRecoveryStudent>()
+                .HasOne(item => item.FileDivision)
+                .WithMany()
+                .HasForeignKey(item => item.FileDivisionId)
+                .OnDelete(DeleteBehavior.Cascade);
             builder.Entity<FileDivision>()
                 .Property(fileDivision => fileDivision.StudentRiskFollowUpStatus)
                 .HasDefaultValue(EnumStudentRiskFollowUpStatus.PorAvisar)

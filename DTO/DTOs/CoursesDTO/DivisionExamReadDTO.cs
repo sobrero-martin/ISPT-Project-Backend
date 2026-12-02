@@ -11,5 +11,6 @@ namespace DTO.DTOs.CoursesDTO
         public DateTime Date { get; set; }
         public string Type { get; set; }
         public int Number { get; set; }
+        public long? RecoveredEvaluationId { get; set; }
     }
 }

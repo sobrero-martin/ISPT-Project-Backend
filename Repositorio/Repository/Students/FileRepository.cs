@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using BD;
 using BD.Entidades;
 using DTO.DTOs.DTO_Response;
@@ -12,6 +13,11 @@ namespace Repositorio.Repository;
 
 public class FileRepository : IFileRepository
 {
+    private static readonly HashSet<string> CareerNameConnectors = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "al", "con", "de", "del", "desde", "e", "el", "en", "la", "las", "los", "para", "por", "y"
+    };
+
     private readonly AppDbContext bbdd;
 
     public FileRepository(AppDbContext bbdd)
@@ -94,6 +100,80 @@ public class FileRepository : IFileRepository
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = $"¡Hubo un error al intentar obtener el legajo del estudiante!",
+                Object = null
+            };
+        }
+    }
+
+    public async Task<ResponseDTO<string>> getNextFileCode(long curriculumId)
+    {
+        try
+        {
+            var curriculum = await bbdd.Curriculums
+                .AsNoTracking()
+                .Where(item => item.Id == curriculumId && item.state)
+                .Select(item => new { item.CareerId, CareerName = item.Career!.Name })
+                .FirstOrDefaultAsync();
+
+            if (curriculum == null)
+            {
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.NotFound,
+                    Message = "El plan de estudio seleccionado no existe.",
+                    Object = null
+                };
+            }
+
+            var careerCode = string.Concat(curriculum.CareerName
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(word => !CareerNameConnectors.Contains(word))
+                .Select(word => char.ToUpperInvariant(word[0])));
+
+            if (string.IsNullOrWhiteSpace(careerCode))
+            {
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "No se pudo generar el código porque la carrera no tiene palabras válidas.",
+                    Object = null
+                };
+            }
+
+            var currentYear = DateTime.Today.Year;
+            var existingCodes = await bbdd.FileCurriculum
+                .AsNoTracking()
+                .Where(item => item.state
+                    && item.Curriculum.CareerId == curriculum.CareerId
+                    && item.Curriculum.state
+                    && item.File.state)
+                .Select(item => item.File.Code)
+                .Distinct()
+                .ToListAsync();
+
+            var highestOrder = existingCodes
+                .Select(code => Regex.Match(code ?? string.Empty, @"^(.+)-(\d+)(?:/(\d{4}))?$"))
+                .Where(match => match.Success
+                    && string.Equals(match.Groups[1].Value, careerCode, StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(match.Groups[2].Value, out _))
+                .Select(match => int.Parse(match.Groups[2].Value))
+                .DefaultIfEmpty(0)
+                .Max();
+
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.OK,
+                Message = "¡Código de legajo generado con éxito!",
+                Object = $"{careerCode}-{highestOrder + 1:D2}/{currentYear}"
+            };
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("Error al intentar generar el código del legajo: " + e.Message);
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.InternalServerError,
+                Message = "No se pudo generar el código del legajo.",
                 Object = null
             };
         }

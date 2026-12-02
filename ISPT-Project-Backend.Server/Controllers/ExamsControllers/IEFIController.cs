@@ -80,21 +80,21 @@ namespace ISPT_Project_Backend.Server.Controllers
             return StatusCode((int)response.StatusCode, response);
         }
 
-        [HttpPost("division/{divisionId:long}/students/{fileDivisionId:long}")]
+        [HttpPut("division/{divisionId:long}/grades")]
         [Authorize(Roles = "Docente")]
-        public async Task<ActionResult<ResponseDTO<string>>> RegisterStudent(long divisionId, long fileDivisionId)
+        public async Task<ActionResult<ResponseDTO<string>>> SaveGrades(long divisionId, [FromBody] IEFIRegistrationDTO registration)
         {
             if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var teacherId)) return Unauthorized();
-            var response = await iefiRepository.RegisterStudent(divisionId, fileDivisionId, teacherId);
+            var response = await iefiRepository.SaveGrades(divisionId, registration, teacherId);
             return StatusCode((int)response.StatusCode, response);
         }
 
-        [HttpPut("division/{divisionId:long}/students/{fileDivisionId:long}/grade")]
+        [HttpPut("division/{divisionId:long}/registration-data")]
         [Authorize(Roles = "Docente")]
-        public async Task<ActionResult<ResponseDTO<string>>> SaveGrade(long divisionId, long fileDivisionId, [FromBody] IEFIGradeDTO dto)
+        public async Task<ActionResult<ResponseDTO<string>>> UpdateRegistrationData(long divisionId, [FromBody] IEFIRegistrationDTO registration)
         {
             if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var teacherId)) return Unauthorized();
-            var response = await iefiRepository.SaveGrade(divisionId, fileDivisionId, dto.Grade, teacherId);
+            var response = await iefiRepository.UpdateRegistrationData(divisionId, registration, teacherId);
             return StatusCode((int)response.StatusCode, response);
         }
     }

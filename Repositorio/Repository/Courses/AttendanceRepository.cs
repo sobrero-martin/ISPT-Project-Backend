@@ -97,13 +97,16 @@ public class AttendanceRepository : IAttendanceRepository
                 && enrollment.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado)
             .ToListAsync();
         var enrollmentIds = enrollments.Select(enrollment => enrollment.Id).ToList();
-        var evaluationIds = await db.DivisionExams.AsNoTracking()
+        var evaluations = await db.DivisionExams.AsNoTracking()
             .Where(evaluation => evaluation.DivisionId == day.DivisionId && evaluation.state)
-            .Select(evaluation => evaluation.Id)
             .ToListAsync();
+        var evaluationIds = evaluations.Select(item => item.Id).ToList();
         var grades = await db.Grades.AsNoTracking()
-            .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId)
-                && evaluationIds.Contains(grade.DivisionExamId))
+            .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId))
+            .ToListAsync();
+        var recoveryStudents = await db.DivisionExamRecoveryStudents.AsNoTracking()
+            .Where(item => evaluationIds.Contains(item.DivisionExamId)
+                && enrollmentIds.Contains(item.FileDivisionId))
             .ToListAsync();
         var courseAttendance = await db.Attendances.AsNoTracking()
             .Where(item => item.state && item.AttendanceDay.state
@@ -113,7 +116,7 @@ public class AttendanceRepository : IAttendanceRepository
 
         foreach (var enrollment in enrollments)
             enrollment.StudentFileSubjectStatus = CourseStatusCalculator.Calculate(
-                enrollment.Id, evaluationIds, grades, courseAttendance);
+                enrollment.Id, evaluations, grades, recoveryStudents, courseAttendance);
 
         await db.SaveChangesAsync();
         return Ok("Guardado", "Asistencia actualizada.");

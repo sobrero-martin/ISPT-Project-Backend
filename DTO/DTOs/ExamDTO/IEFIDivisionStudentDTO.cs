@@ -9,7 +9,9 @@ public class IEFIDivisionStudentDTO
     public string DocumentNumber { get; set; } = string.Empty;
     public double? Average { get; set; }
     public double? AttendancePercentage { get; set; }
-    public bool Eligible { get; set; }
+    public bool IsFinalized { get; set; }
+    public int? RecordBook { get; set; }
+    public int? PageNumber { get; set; }
     public bool Registered { get; set; }
     public int? Grade { get; set; }
     public string? GradeState { get; set; }

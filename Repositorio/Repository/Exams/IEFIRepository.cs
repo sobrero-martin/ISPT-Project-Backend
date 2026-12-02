@@ -31,6 +31,10 @@ namespace Repositorio.Repository.Exams
                     };
 
                 var iefi = await context.IEFIs.FirstOrDefaultAsync(x => x.DivisionId == divisionId && x.state);
+                var evaluationIds = await context.DivisionExams.AsNoTracking()
+                    .Where(evaluation => evaluation.DivisionId == divisionId && evaluation.state)
+                    .Select(evaluation => evaluation.Id)
+                    .ToListAsync();
                 var enrollments = await context.FileDivisions.AsNoTracking()
                     .Where(fd => fd.DivisionId == divisionId && fd.state && fd.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado && (!studentPersonId.HasValue || fd.FileCurriculum.File.StudentId == studentPersonId.Value))
                     .Select(fd => new
@@ -39,20 +43,21 @@ namespace Repositorio.Repository.Exams
                         fd.FileCurriculum.File.Code,
                         fd.FileCurriculum.File.Student.Firstname,
                         fd.FileCurriculum.File.Student.Lastname,
-                        fd.StudentFileSubjectStatus,
-                        fd.StudentSubjectDateExpiration
                     })
                     .ToListAsync();
 
                 var result = new List<IEFIDivisionStudentDTO>();
                 foreach (var student in enrollments)
                 {
-                    var grades = await context.Grades.AsNoTracking().Where(g => g.FileDivisionId == student.Id && g.state).Select(g => (double)g.GradeNumber).ToListAsync();
+                    var grades = await context.Grades.AsNoTracking()
+                        .Where(grade => grade.FileDivisionId == student.Id && grade.state
+                            && evaluationIds.Contains(grade.DivisionExamId))
+                        .ToListAsync();
                     var attendance = await context.Attendances.AsNoTracking()
                         .Where(a => a.FileDivisionId == student.Id && a.state && a.AttendanceDay.Status && a.Status != EnumAttendanceStatus.Pendiente)
                         .Select(a => a.Status).ToListAsync();
                     var ieGrade = iefi == null ? null : await context.IEFIGrades.AsNoTracking().FirstOrDefaultAsync(g => g.IEFIId == iefi.Id && g.FileDivisionId == student.Id);
-                    var average = grades.Count == 0 ? (double?)null : Math.Round(grades.Average(), 2);
+                    var average = grades.Count == 0 ? (double?)null : Math.Round(grades.Average(grade => (double)grade.GradeNumber), 2);
                     var percentage = attendance.Count == 0 ? (double?)null : Math.Round(attendance.Count(a => a == EnumAttendanceStatus.Presente) * 100d / attendance.Count, 2);
                     result.Add(new IEFIDivisionStudentDTO
                     {
@@ -62,8 +67,9 @@ namespace Repositorio.Repository.Exams
                         LastName = student.Lastname,
                         Average = average,
                         AttendancePercentage = percentage,
-                        Eligible = student.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Regular
-                            && (!student.StudentSubjectDateExpiration.HasValue || student.StudentSubjectDateExpiration.Value.Date >= DateTime.Today),
+                        IsFinalized = iefi?.IsFinalized ?? false,
+                        RecordBook = iefi?.RecordBook,
+                        PageNumber = iefi?.PageNumber,
                         Registered = ieGrade != null,
                         Grade = ieGrade?.Grade,
                         GradeState = ieGrade?.GradeState.ToString()
@@ -79,10 +85,14 @@ namespace Repositorio.Repository.Exams
             }
         }
 
-        public async Task<ResponseDTO<string>> RegisterStudent(long divisionId, long fileDivisionId, long teacherId)
+        public async Task<ResponseDTO<string>> SaveGrades(long divisionId, IEFIRegistrationDTO registration, long teacherId)
         {
+            await using var transaction = await context.Database.BeginTransactionAsync();
             try
             {
+                if (!HasValidRegistrationData(registration))
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Ingresá un número de libro y folio válido (mayor que cero).", Object = null };
+
                 if (!await IsTeacherAssignedToDivision(divisionId, teacherId))
                     return new ResponseDTO<string>
                     {
@@ -91,104 +101,114 @@ namespace Repositorio.Repository.Exams
                         Object = null
                     };
 
-                var enrollment = await context.FileDivisions
-                    .FirstOrDefaultAsync(fd => fd.Id == fileDivisionId
-                        && fd.DivisionId == divisionId
-                        && fd.state
-                        && fd.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado);
-
-                if (enrollment == null)
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.NotFound,
-                        Message = "No se encontró la inscripción del estudiante.",
-                        Object = null
-                    };
-
-                if (enrollment.StudentFileSubjectStatus != EnumStudentFileSubjectStatus.Regular
-                    || (enrollment.StudentSubjectDateExpiration.HasValue && enrollment.StudentSubjectDateExpiration.Value.Date < DateTime.Today))
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.Forbidden,
-                        Message = "Solo se puede inscribir al IEFI a estudiantes en condición Regular. Los promocionales se inscriben automáticamente al cerrar el cursado.",
-                        Object = null
-                    };
+                var division = await context.Divisions.FirstOrDefaultAsync(item => item.Id == divisionId);
+                if (division == null)
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró el curso.", Object = null };
+                if (division.DivisionState != "Closed")
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Conflict, Message = "El cursado debe estar cerrado para guardar la IEFI.", Object = null };
 
                 var iefi = await context.IEFIs.FirstOrDefaultAsync(x => x.DivisionId == divisionId && x.state);
-                if (iefi == null)
+                if (iefi == null) return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró la IEFI del curso.", Object = null };
+                if (iefi.IsFinalized)
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Conflict, Message = "La IEFI ya fue guardada y está bloqueada hasta que el cursado se vuelva a cerrar.", Object = null };
+                var grades = registration.Grades;
+                if (grades == null || grades.Count == 0 || grades.Select(item => item.FileDivisionId).Distinct().Count() != grades.Count
+                    || grades.Any(item => item.Grade.HasValue && (item.Grade < 1 || item.Grade > 10)))
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Las notas deben ser únicas por estudiante y estar entre 1 y 10; una nota vacía indica ausencia.", Object = null };
+
+                var results = await context.IEFIGrades
+                    .Include(item => item.FileDivision)
+                    .Where(item => item.IEFIId == iefi.Id)
+                    .ToListAsync();
+                var resultsByStudent = results.ToDictionary(item => item.FileDivisionId);
+                if (grades.Any(item => !resultsByStudent.ContainsKey(item.FileDivisionId)))
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "La solicitud incluye estudiantes que no están inscriptos al IEFI.", Object = null };
+
+                foreach (var update in grades)
                 {
-                    iefi = new IEFI
+                    var result = resultsByStudent[update.FileDivisionId];
+                    result.Grade = update.Grade;
+                    result.GradeState = update.Grade == null
+                        ? EnumFinalGradeForIEFIandFExam.NoAsistio
+                        : update.Grade >= 7
+                            ? EnumFinalGradeForIEFIandFExam.Aprobado
+                            : EnumFinalGradeForIEFIandFExam.Desaprobado;
+
+                    if (result.FileDivision != null && result.GradeState == EnumFinalGradeForIEFIandFExam.Aprobado)
                     {
-                        DivisionId = divisionId,
-                        Date = DateTime.Today,
-                        Time = TimeOnly.MinValue
-                    };
-                    context.IEFIs.Add(iefi);
-                    await context.SaveChangesAsync();
+                        result.FileDivision.StudentFileSubjectStatus = EnumStudentFileSubjectStatus.Aprobado;
+                        result.FileDivision.StudentSubjectDateExpiration = null;
+                    }
+                    else if (result.FileDivision != null)
+                    {
+                        result.FileDivision.StudentFileSubjectStatus = EnumStudentFileSubjectStatus.Regular;
+                        result.FileDivision.StudentSubjectDateExpiration ??= DateTime.Today.AddYears(2);
+                    }
                 }
 
-                if (await context.IEFIGrades.AnyAsync(g => g.IEFIId == iefi.Id && g.FileDivisionId == fileDivisionId))
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.Conflict,
-                        Message = "El estudiante ya está inscripto al IEFI.",
-                        Object = null
-                    };
+                var updatedStudentIds = grades.Select(item => item.FileDivisionId).ToHashSet();
+                var hasPendingStudents = results.Any(result =>
+                    !updatedStudentIds.Contains(result.FileDivisionId)
+                    && !result.Grade.HasValue
+                    && (result.GradeState is null or EnumFinalGradeForIEFIandFExam.Pendiente));
+                if (hasPendingStudents)
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Completá la nota o marcá la ausencia de cada estudiante antes de guardar la IEFI.", Object = null };
 
-                context.IEFIGrades.Add(new IEFIGrade
-                {
-                    IEFIId = iefi.Id,
-                    FileDivisionId = fileDivisionId,
-                    Grade = null,
-                    GradeState = EnumFinalGradeForIEFIandFExam.Pendiente
-                });
+                iefi.RecordBook = registration.RecordBook;
+                iefi.PageNumber = registration.PageNumber;
+                iefi.IsFinalized = true;
                 await context.SaveChangesAsync();
-                return new ResponseDTO<string>
-                {
-                    StatusCode = HttpStatusCode.Created,
-                    Message = "Estudiante inscripto al IEFI con éxito.",
-                    Object = "Inscripción registrada."
-                };
-            }
-            catch (Exception ex) { Console.WriteLine($"Error al inscribir estudiante al IEFI: {ex.Message}"); return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "Error al inscribir al estudiante.", Object = null }; }
-        }
-
-        public async Task<ResponseDTO<string>> SaveGrade(long divisionId, long fileDivisionId, int? grade, long teacherId)
-        {
-            try
-            {
-                if (!await IsTeacherAssignedToDivision(divisionId, teacherId))
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.Forbidden,
-                        Message = "No estás asignado a esta división.",
-                        Object = null
-                    };
-
-                if (grade.HasValue && (grade < 1 || grade > 10)) return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "La nota debe estar entre 1 y 10, o vacía si no asistió.", Object = null };
-                var iefi = await context.IEFIs.FirstOrDefaultAsync(x => x.DivisionId == divisionId && x.state);
-                var result = iefi == null ? null : await context.IEFIGrades
-                    .Include(grade => grade.FileDivision)
-                    .FirstOrDefaultAsync(g => g.IEFIId == iefi.Id && g.FileDivisionId == fileDivisionId);
-                if (result == null) return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "El estudiante no está inscripto al IEFI.", Object = null };
-                result.Grade = grade;
-                result.GradeState = grade == null ? DTO.ENUM.EnumFinalGradeForIEFIandFExam.NoAsistio : grade >= 7 ? DTO.ENUM.EnumFinalGradeForIEFIandFExam.Aprobado : DTO.ENUM.EnumFinalGradeForIEFIandFExam.Desaprobado;
-                if (result.GradeState == DTO.ENUM.EnumFinalGradeForIEFIandFExam.Aprobado && result.FileDivision != null)
-                {
-                    result.FileDivision.StudentFileSubjectStatus = EnumStudentFileSubjectStatus.Aprobado;
-                    result.FileDivision.StudentSubjectDateExpiration = null;
-                }
-                else if (result.FileDivision != null)
-                {
-                    // Desaprobar o no asistir a la IEFI no libera al estudiante: conserva la regularidad de la cursada.
-                    result.FileDivision.StudentFileSubjectStatus = EnumStudentFileSubjectStatus.Regular;
-                    result.FileDivision.StudentSubjectDateExpiration ??= DateTime.Today.AddYears(2);
-                }
-                await context.SaveChangesAsync();
+                await transaction.CommitAsync();
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.OK, Message = "Nota de IEFI guardada con éxito.", Object = "Nota actualizada." };
             }
-            catch (Exception ex) { Console.WriteLine($"Error al guardar nota IEFI: {ex.Message}"); return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "Error al guardar la nota de IEFI.", Object = null }; }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                Console.WriteLine($"Error al guardar notas de IEFI: {ex.Message}");
+                return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "Error al guardar las notas de IEFI.", Object = null };
+            }
         }
+
+        public async Task<ResponseDTO<string>> UpdateRegistrationData(long divisionId, IEFIRegistrationDTO registration, long teacherId)
+        {
+            try
+            {
+                if (!HasValidRegistrationData(registration))
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Ingresá un número de libro y folio válido (mayor que cero).", Object = null };
+                if (registration.Grades?.Count > 0)
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Una IEFI registrada permite modificar únicamente el libro y el folio.", Object = null };
+
+                if (!await IsTeacherAssignedToDivision(divisionId, teacherId))
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Forbidden, Message = "No estás asignado a esta división.", Object = null };
+
+                var division = await context.Divisions.FirstOrDefaultAsync(item => item.Id == divisionId);
+                if (division == null)
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró el curso.", Object = null };
+                if (division.DivisionState != "Closed")
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Conflict, Message = "El cursado debe estar cerrado para registrar la IEFI.", Object = null };
+
+                var iefi = await context.IEFIs.FirstOrDefaultAsync(item => item.DivisionId == divisionId && item.state);
+                if (iefi == null)
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró la IEFI del curso.", Object = null };
+                if (!iefi.IsFinalized)
+                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Conflict, Message = "El primer registro debe guardar también las notas de la IEFI.", Object = null };
+
+                iefi.RecordBook = registration.RecordBook;
+                iefi.PageNumber = registration.PageNumber;
+                await context.SaveChangesAsync();
+                return new ResponseDTO<string> { StatusCode = HttpStatusCode.OK, Message = "Libro y folio actualizados.", Object = "Los datos de registro de la IEFI se actualizaron correctamente." };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error al actualizar libro y folio de la IEFI: {ex.Message}");
+                return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "Error al actualizar libro y folio de la IEFI.", Object = null };
+            }
+        }
+
+        private static bool HasValidRegistrationData(IEFIRegistrationDTO? registration) =>
+            registration != null
+            && registration.RecordBook.HasValue && registration.RecordBook.Value > 0
+            && registration.PageNumber.HasValue && registration.PageNumber.Value > 0;
 
         private Task<bool> IsTeacherAssignedToDivision(long divisionId, long teacherId) =>
             context.Divisions.AnyAsync(division => division.Id == divisionId

@@ -34,6 +34,14 @@ public class FileController : ControllerBase
         return StatusCode((int)res.StatusCode, res);
     }
 
+    [HttpGet("next-code/{curriculumId:long}")]
+    [Authorize(Roles = "Directivo,Preceptor")]
+    public async Task<IActionResult> GetNextFileCode(long curriculumId)
+    {
+        var res = await fileRepository.getNextFileCode(curriculumId);
+        return StatusCode((int)res.StatusCode, res);
+    }
+
     [HttpPost]
     [Authorize(Roles = "Directivo,Preceptor")]
     public async Task<IActionResult> CreateFile(FilePostDTO filePostDTO)

@@ -6,6 +6,8 @@ public class CourseGradeDTO
     public string FileCode { get; set; } = "";
     public string StudentName { get; set; } = "";
     public short? Grade { get; set; }
+    public short? OriginalGrade { get; set; }
+    public bool IsRecovery { get; set; }
 }
 
 public class CourseGradeUpdateDTO

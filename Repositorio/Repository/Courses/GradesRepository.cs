@@ -20,6 +20,12 @@ public class GradesRepository : IGradesRepository
         if (evaluation == null)
             return Error<List<CourseGradeDTO>>(HttpStatusCode.NotFound, "No se encontró la instancia evaluativa.");
 
+        var recoveryStudentIds = evaluation.Type == DTO.ENUM.EnumExamTypes.Recuperatorio
+            ? await db.DivisionExamRecoveryStudents.AsNoTracking()
+                .Where(item => item.DivisionExamId == evaluationId)
+                .Select(item => item.FileDivisionId)
+                .ToListAsync()
+            : null;
         var rows = await db.FileDivisions.AsNoTracking()
             .Where(fd => fd.DivisionId == evaluation.DivisionId && fd.state && fd.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado)
             .OrderBy(fd => fd.FileCurriculum.File.Code)
@@ -29,10 +35,17 @@ public class GradesRepository : IGradesRepository
                 FileCode = fd.FileCurriculum.File.Code,
                 StudentName = fd.FileCurriculum.File.Student.Lastname + ", " + fd.FileCurriculum.File.Student.Firstname,
                 Grade = db.Grades.Where(g => g.DivisionExamId == evaluationId && g.FileDivisionId == fd.Id && g.state)
-                    .Select(g => (short?)g.GradeNumber).FirstOrDefault()
+                    .Select(g => (short?)g.GradeNumber).FirstOrDefault(),
+                OriginalGrade = evaluation.RecoveredEvaluationId.HasValue
+                    ? db.Grades.Where(g => g.DivisionExamId == evaluation.RecoveredEvaluationId.Value && g.FileDivisionId == fd.Id && g.state)
+                        .Select(g => (short?)g.GradeNumber).FirstOrDefault()
+                    : null,
+                IsRecovery = evaluation.Type == DTO.ENUM.EnumExamTypes.Recuperatorio
             }).ToListAsync();
 
-        return Ok(rows, "Alumnos y notas cargados.");
+        if (recoveryStudentIds != null)
+            rows = rows.Where(row => recoveryStudentIds.Contains(row.FileDivisionId)).ToList();
+        return Ok(rows, "Estudiantes y notas cargados.");
     }
 
     public async Task<ResponseDTO<string>> SaveGrades(long evaluationId, List<CourseGradeUpdateDTO> grades)
@@ -46,10 +59,16 @@ public class GradesRepository : IGradesRepository
             .ToListAsync();
         var enrollmentIds = enrollments.Select(enrollment => enrollment.Id).ToList();
         var existingGrades = await db.Grades.Where(g => g.DivisionExamId == evaluationId && g.state).ToListAsync();
+        var registeredRecoveryStudentIds = evaluation.Type == DTO.ENUM.EnumExamTypes.Recuperatorio
+            ? await db.DivisionExamRecoveryStudents.Where(item => item.DivisionExamId == evaluationId)
+                .Select(item => item.FileDivisionId).ToListAsync()
+            : null;
 
         foreach (var update in grades)
         {
-            if (!enrollmentIds.Contains(update.FileDivisionId) || (update.Grade.HasValue && (update.Grade < 1 || update.Grade > 10)))
+            if (!enrollmentIds.Contains(update.FileDivisionId)
+                || (registeredRecoveryStudentIds != null && !registeredRecoveryStudentIds.Contains(update.FileDivisionId))
+                || (update.Grade.HasValue && (update.Grade < 1 || update.Grade > 10)))
                 return Error<string>(HttpStatusCode.BadRequest, "Una de las notas o inscripciones enviadas no es válida. Las notas deben estar entre 1 y 10.");
         }
 
@@ -60,6 +79,8 @@ public class GradesRepository : IGradesRepository
             var existing = existingGrades.FirstOrDefault(g => g.FileDivisionId == update.FileDivisionId);
             if (update.Grade is null)
             {
+                if (evaluation.Type == DTO.ENUM.EnumExamTypes.Recuperatorio && existing != null)
+                    existing.state = false;
                 continue;
             }
 
@@ -71,13 +92,16 @@ public class GradesRepository : IGradesRepository
 
         await db.SaveChangesAsync();
 
-        var evaluationIds = await db.DivisionExams.AsNoTracking()
+        var evaluations = await db.DivisionExams.AsNoTracking()
             .Where(item => item.DivisionId == evaluation.DivisionId && item.state)
-            .Select(item => item.Id)
             .ToListAsync();
+        var evaluationIds = evaluations.Select(item => item.Id).ToList();
         var courseGrades = await db.Grades.AsNoTracking()
-            .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId)
-                && evaluationIds.Contains(grade.DivisionExamId))
+            .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId))
+            .ToListAsync();
+        var recoveryStudents = await db.DivisionExamRecoveryStudents.AsNoTracking()
+            .Where(item => evaluationIds.Contains(item.DivisionExamId)
+                && enrollmentIds.Contains(item.FileDivisionId))
             .ToListAsync();
         var courseAttendance = await db.Attendances.AsNoTracking()
             .Where(item => item.state && item.AttendanceDay.state
@@ -88,7 +112,7 @@ public class GradesRepository : IGradesRepository
         foreach (var enrollment in enrollments)
         {
             enrollment.StudentFileSubjectStatus = CourseStatusCalculator.Calculate(
-                enrollment.Id, evaluationIds, courseGrades, courseAttendance);
+                enrollment.Id, evaluations, courseGrades, recoveryStudents, courseAttendance);
         }
 
         await db.SaveChangesAsync();

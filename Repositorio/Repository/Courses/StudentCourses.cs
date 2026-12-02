@@ -8,6 +8,7 @@ using DTO.ENUM;
 using DTO.DTOs.StudentsDTO;
 using Microsoft.EntityFrameworkCore;
 using Repositorio.Implementations.Students;
+using Repositorio.Repository.Courses;
 using System.Net;
 
 namespace Repositorio.Repository;
@@ -453,13 +454,29 @@ public class StudentCourses : IStudentCourses
                 })
                 .ToListAsync();
 
+            var enrollmentIds = enrollments.Select(enrollment => enrollment.Id).ToList();
+            var divisionIds = enrollments.Select(enrollment => enrollment.DivisionId).Distinct().ToList();
+            var evaluations = await bbdd.DivisionExams.AsNoTracking()
+                .Where(evaluation => evaluation.state && divisionIds.Contains(evaluation.DivisionId))
+                .ToListAsync();
+            var evaluationIds = evaluations.Select(evaluation => evaluation.Id).ToList();
+            var courseGrades = await bbdd.Grades.AsNoTracking()
+                .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId))
+                .ToListAsync();
+            var recoveryStudents = await bbdd.DivisionExamRecoveryStudents.AsNoTracking()
+                .Where(item => evaluationIds.Contains(item.DivisionExamId) && enrollmentIds.Contains(item.FileDivisionId))
+                .ToListAsync();
+
             var results = new List<StudentSubjectDTO>();
             foreach (var enrollment in enrollments)
             {
-                var grades = await bbdd.Grades.AsNoTracking()
-                    .Where(grade => grade.state && grade.FileDivisionId == enrollment.Id)
-                    .Select(grade => (double)grade.GradeNumber)
-                    .ToListAsync();
+                var grades = CourseStatusCalculator.GetEffectiveGrades(
+                        enrollment.Id,
+                        evaluations.Where(evaluation => evaluation.DivisionId == enrollment.DivisionId).ToList(),
+                        courseGrades,
+                        recoveryStudents)
+                    .Select(grade => (double)grade)
+                    .ToList();
                 var attendance = await bbdd.Attendances.AsNoTracking()
                     .Where(item => item.state && item.AttendanceDay.state && item.FileDivisionId == enrollment.Id
                         && item.Status != EnumAttendanceStatus.Pendiente)

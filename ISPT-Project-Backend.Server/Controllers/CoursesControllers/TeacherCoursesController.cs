@@ -103,6 +103,20 @@ public class TeacherCoursesController :  ControllerBase
         return StatusCode((int)res.StatusCode, res);
     }
 
+    [HttpGet("evaluations/{evaluationId:long}/recovery-students")]
+    [Authorize(Roles = "Docente")]
+    public async Task<IActionResult> GetRecoveryStudents(long evaluationId) =>
+        Respond(await divisionExamRepository.GetRecoveryStudents(evaluationId));
+
+    [HttpPut("evaluations/{evaluationId:long}/recovery-students")]
+    [Authorize(Roles = "Docente")]
+    public async Task<IActionResult> SaveRecoveryStudents(long evaluationId, [FromBody] RecoveryStudentsUpdateDTO dto)
+    {
+        var divisionId = await db.DivisionExams.Where(e => e.Id == evaluationId).Select(e => (long?)e.DivisionId).FirstOrDefaultAsync();
+        if (divisionId.HasValue && await IsClosed(divisionId.Value)) return ClosedResponse();
+        return Respond(await divisionExamRepository.SaveRecoveryStudents(evaluationId, dto.FileDivisionIds));
+    }
+
     // GRADES
     [HttpGet("evaluations/{evaluationId:long}/grades")]
     [Authorize(Roles = "Docente")]

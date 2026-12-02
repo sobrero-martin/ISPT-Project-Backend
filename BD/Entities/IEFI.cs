@@ -18,5 +18,7 @@ namespace BD.Entities
 
         public int? PageNumber { get; set; }
 
+        public bool IsFinalized { get; set; }
+
     }
 }

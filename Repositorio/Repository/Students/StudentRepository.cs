@@ -12,6 +12,7 @@ using System.Data;
 using System.Net;
 using System.Text;
 using Repositorio.Implementations.Students;
+using Repositorio.Repository.Courses;
 using File = BD.Entidades.File;
 
 
@@ -152,18 +153,19 @@ public class StudentRepository : PersonRepository, IStudentRepository
                 .Select(enrollment => enrollment.DivisionId)
                 .ToHashSet();
 
+            var riskDivisionIds = enrollments.Select(enrollment => enrollment.DivisionId).Distinct().ToList();
+            var riskEvaluations = await bbdd.DivisionExams.AsNoTracking()
+                .Where(evaluation => evaluation.state && riskDivisionIds.Contains(evaluation.DivisionId))
+                .ToListAsync();
+            var riskEvaluationIds = riskEvaluations.Select(evaluation => evaluation.Id).ToList();
             var gradesByEnrollment = await bbdd.Grades.AsNoTracking()
                 .Where(grade => grade.state
                     && grade.DivisionExam.state
                     && enrollmentIds.Contains(grade.FileDivisionId))
-                .Select(grade => new
-                {
-                    grade.FileDivisionId,
-                    grade.GradeNumber,
-                    ExamType = grade.DivisionExam.Type,
-                    ExamDate = grade.DivisionExam.Date,
-                    ExamNumber = grade.DivisionExam.Number
-                })
+                .ToListAsync();
+            var recoveryStudents = await bbdd.DivisionExamRecoveryStudents.AsNoTracking()
+                .Where(item => riskEvaluationIds.Contains(item.DivisionExamId)
+                    && enrollmentIds.Contains(item.FileDivisionId))
                 .ToListAsync();
             var gradesByEnrollmentLookup = gradesByEnrollment
                 .GroupBy(grade => grade.FileDivisionId)
@@ -183,13 +185,18 @@ public class StudentRepository : PersonRepository, IStudentRepository
                 var causes = new List<string>();
 
                 var studentGrades = gradesByEnrollmentLookup.GetValueOrDefault(enrollment.FileDivisionId) ?? [];
-                var average = studentGrades.Count == 0
+                var effectiveGrades = CourseStatusCalculator.GetEffectiveGradeResults(
+                    enrollment.FileDivisionId,
+                    riskEvaluations.Where(evaluation => evaluation.DivisionId == enrollment.DivisionId).ToList(),
+                    studentGrades,
+                    recoveryStudents);
+                var average = effectiveGrades.Count == 0
                     ? (double?)null
-                    : studentGrades.Average(grade => (double)grade.GradeNumber);
-                var partialGrades = studentGrades
-                    .Where(grade => grade.ExamType == EnumExamTypes.Parcial)
-                    .OrderBy(grade => grade.ExamDate)
-                    .ThenBy(grade => grade.ExamNumber)
+                    : effectiveGrades.Average(grade => (double)grade.GradeNumber);
+                var partialGrades = effectiveGrades
+                    .Where(grade => grade.Evaluation.Type == EnumExamTypes.Parcial)
+                    .OrderBy(grade => grade.Evaluation.Date)
+                    .ThenBy(grade => grade.Evaluation.Number)
                     .ToList();
 
                 if (average.HasValue)
@@ -557,6 +564,17 @@ public class StudentRepository : PersonRepository, IStudentRepository
                 .ToListAsync();
 
             var enrollmentIds = enrollments.Select(enrollment => enrollment.Id).ToList();
+            var subjectDivisionIds = enrollments.Select(enrollment => enrollment.DivisionId).Distinct().ToList();
+            var subjectEvaluations = await bbdd.DivisionExams.AsNoTracking()
+                .Where(evaluation => evaluation.state && subjectDivisionIds.Contains(evaluation.DivisionId))
+                .ToListAsync();
+            var subjectEvaluationIds = subjectEvaluations.Select(evaluation => evaluation.Id).ToList();
+            var subjectGrades = await bbdd.Grades.AsNoTracking()
+                .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId))
+                .ToListAsync();
+            var subjectRecoveryStudents = await bbdd.DivisionExamRecoveryStudents.AsNoTracking()
+                .Where(item => subjectEvaluationIds.Contains(item.DivisionExamId) && enrollmentIds.Contains(item.FileDivisionId))
+                .ToListAsync();
             var iEFIRegisteredEnrollmentIds = await bbdd.IEFIGrades.AsNoTracking()
                 .Where(grade => enrollmentIds.Contains(grade.FileDivisionId) && grade.IEFI != null && grade.IEFI.state)
                 .Select(grade => grade.FileDivisionId)
@@ -614,11 +632,13 @@ public class StudentRepository : PersonRepository, IStudentRepository
                     && lastFinalExam.GradeState != EnumFinalGradeForIEFIandFExam.NoAsistio
                     && lastFinalExam.Grade.HasValue
                     && lastFinalExam.Grade.Value >= 4;
-                var grades = await bbdd.Set<Grade>()
-                    .AsNoTracking()
-                    .Where(g => g.FileDivisionId == enrollment.Id)
-                    .Select(g => (double)g.GradeNumber)
-                    .ToListAsync();
+                var grades = CourseStatusCalculator.GetEffectiveGrades(
+                        enrollment.Id,
+                        subjectEvaluations.Where(evaluation => evaluation.DivisionId == enrollment.DivisionId).ToList(),
+                        subjectGrades,
+                        subjectRecoveryStudents)
+                    .Select(grade => (double)grade)
+                    .ToList();
 
                 var attendance = await bbdd.Set<Attendance>()
                     .AsNoTracking()

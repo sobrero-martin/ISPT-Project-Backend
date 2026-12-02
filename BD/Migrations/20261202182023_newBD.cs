@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace BD.Migrations
 {
     /// <inheritdoc />
-    public partial class test : Migration
+    public partial class newBD : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -427,6 +427,7 @@ namespace BD.Migrations
                     Content = table.Column<string>(type: "varchar(4000)", maxLength: 4000, nullable: false)
                         .Annotation("MySql:CharSet", "utf8mb4"),
                     AuthorPersonId = table.Column<long>(type: "bigint", nullable: true),
+                    ExpiresAt = table.Column<DateTime>(type: "datetime(6)", nullable: true),
                     state = table.Column<bool>(type: "tinyint(1)", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime(6)", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime(6)", nullable: true),
@@ -832,6 +833,7 @@ namespace BD.Migrations
                     Date = table.Column<DateTime>(type: "datetime(6)", nullable: false),
                     Type = table.Column<int>(type: "int", nullable: false),
                     Number = table.Column<int>(type: "int", nullable: false),
+                    RecoveredEvaluationId = table.Column<long>(type: "bigint", nullable: true),
                     state = table.Column<bool>(type: "tinyint(1)", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime(6)", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime(6)", nullable: true),
@@ -841,6 +843,12 @@ namespace BD.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_DivisionExams", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_DivisionExams_DivisionExams_RecoveredEvaluationId",
+                        column: x => x.RecoveredEvaluationId,
+                        principalTable: "DivisionExams",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_DivisionExams_Divisions_DivisionId",
                         column: x => x.DivisionId,
@@ -899,6 +907,7 @@ namespace BD.Migrations
                     Time = table.Column<TimeOnly>(type: "time(6)", nullable: false),
                     RecordBook = table.Column<int>(type: "int", nullable: true),
                     PageNumber = table.Column<int>(type: "int", nullable: true),
+                    IsFinalized = table.Column<bool>(type: "tinyint(1)", nullable: false),
                     state = table.Column<bool>(type: "tinyint(1)", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime(6)", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime(6)", nullable: true),
@@ -972,6 +981,31 @@ namespace BD.Migrations
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_Attendances_FileDivisions_FileDivisionId",
+                        column: x => x.FileDivisionId,
+                        principalTable: "FileDivisions",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                })
+                .Annotation("MySql:CharSet", "utf8mb4");
+
+            migrationBuilder.CreateTable(
+                name: "DivisionExamRecoveryStudents",
+                columns: table => new
+                {
+                    DivisionExamId = table.Column<long>(type: "bigint", nullable: false),
+                    FileDivisionId = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_DivisionExamRecoveryStudents", x => new { x.DivisionExamId, x.FileDivisionId });
+                    table.ForeignKey(
+                        name: "FK_DivisionExamRecoveryStudents_DivisionExams_DivisionExamId",
+                        column: x => x.DivisionExamId,
+                        principalTable: "DivisionExams",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_DivisionExamRecoveryStudents_FileDivisions_FileDivisionId",
                         column: x => x.FileDivisionId,
                         principalTable: "FileDivisions",
                         principalColumn: "Id",
@@ -1088,7 +1122,7 @@ namespace BD.Migrations
             migrationBuilder.InsertData(
                 table: "AspNetUsers",
                 columns: new[] { "Id", "AccessFailedCount", "ConcurrencyStamp", "Email", "EmailConfirmed", "LockoutEnabled", "LockoutEnd", "NormalizedEmail", "NormalizedUserName", "PasswordHash", "PhoneNumber", "PhoneNumberConfirmed", "SecurityStamp", "TwoFactorEnabled", "UserName" },
-                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "9152be04-f7ee-408d-89c2-e6302af9065e", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAEBmbhZLbpW2wbbAaMoE3UPfUrb9HfBWW+uC1bWLkLl+qX+t1Pbo9Em4/AJ6IpAbt7w==", null, false, "f90af276-8991-4e29-8bdd-d3b284a32e3c", false, "SuperadminISPT-2026" });
+                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "440f552c-45ed-4d95-bff6-0f67cbade918", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAEExVgCZ/r1KjWHX/96HOBD3HXOx8jao0B7JsvDPj3DxfFJdmxxoZSIQuaoYv0grUog==", null, false, "12fbbd27-bab7-41e1-a7ea-78031524df70", false, "SuperadminISPT-2026" });
 
             migrationBuilder.InsertData(
                 table: "AspNetUserRoles",
@@ -1181,9 +1215,19 @@ namespace BD.Migrations
                 column: "PersonId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_DivisionExamRecoveryStudents_FileDivisionId",
+                table: "DivisionExamRecoveryStudents",
+                column: "FileDivisionId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_DivisionExams_DivisionId",
                 table: "DivisionExams",
                 column: "DivisionId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_DivisionExams_RecoveredEvaluationId",
+                table: "DivisionExams",
+                column: "RecoveredEvaluationId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Divisions_DivisionTemplateId",
@@ -1373,6 +1417,9 @@ namespace BD.Migrations
 
             migrationBuilder.DropTable(
                 name: "Degrees");
+
+            migrationBuilder.DropTable(
+                name: "DivisionExamRecoveryStudents");
 
             migrationBuilder.DropTable(
                 name: "Documentations");

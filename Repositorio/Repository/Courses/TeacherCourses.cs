@@ -32,6 +32,7 @@ public class TeacherCourses : ITeacherCourses
                     IsClosed = d.DivisionState == "Closed",
                     Division = d.DivisionTemplate!.Name,
                     Subject = d.DivisionTemplate.Subject!.Name,
+                    ContactHour = d.DivisionTemplate.Subject!.ContactHour,
                     SchoolYear = d.SchoolYear!.SchoolYearNumber,
                     Career = d.DivisionTemplate.Subject.Curriculum!.Career!.Name,
                     Curriculum = d.DivisionTemplate.Subject.Curriculum.Resolution
@@ -111,14 +112,17 @@ public class TeacherCourses : ITeacherCourses
                 })
                 .ToListAsync();
 
-            var evaluationIds = await bbdd.DivisionExams.AsNoTracking()
+            var evaluations = await bbdd.DivisionExams.AsNoTracking()
                 .Where(evaluation => evaluation.DivisionId == divisionId && evaluation.state)
-                .Select(evaluation => evaluation.Id)
                 .ToListAsync();
+            var evaluationIds = evaluations.Select(evaluation => evaluation.Id).ToList();
             var enrollmentIds = enrollments.Select(enrollment => enrollment.Id).ToList();
             var courseGrades = await bbdd.Grades.AsNoTracking()
-                .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId)
-                    && evaluationIds.Contains(grade.DivisionExamId))
+                .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId))
+                .ToListAsync();
+            var recoveryStudents = await bbdd.DivisionExamRecoveryStudents.AsNoTracking()
+                .Where(item => evaluationIds.Contains(item.DivisionExamId)
+                    && enrollmentIds.Contains(item.FileDivisionId))
                 .ToListAsync();
             var courseAttendance = await bbdd.Attendances.AsNoTracking()
                 .Where(item => item.state && item.AttendanceDay.state
@@ -129,9 +133,9 @@ public class TeacherCourses : ITeacherCourses
             var students = new List<CourseStudentDTO>();
             foreach (var enrollment in enrollments)
             {
-                var grades = courseGrades
-                    .Where(grade => grade.FileDivisionId == enrollment.Id)
-                    .Select(grade => (double)grade.GradeNumber)
+                var grades = CourseStatusCalculator.GetEffectiveGrades(
+                    enrollment.Id, evaluations, courseGrades, recoveryStudents)
+                    .Select(grade => (double)grade)
                     .ToList();
 
                 var attendance = courseAttendance
@@ -265,19 +269,32 @@ public class TeacherCourses : ITeacherCourses
         var enrollments = await bbdd.FileDivisions
             .Where(fd => fd.DivisionId == divisionId && fd.state && fd.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado)
             .ToListAsync();
-        var exams = await bbdd.DivisionExams.Where(e => e.DivisionId == divisionId && e.state).Select(e => e.Id).ToListAsync();
-        var grades = await bbdd.Grades.Where(g => g.state && exams.Contains(g.DivisionExamId)).ToListAsync();
+        var exams = await bbdd.DivisionExams.Where(e => e.DivisionId == divisionId && e.state).ToListAsync();
+        var examIds = exams.Select(exam => exam.Id).ToList();
         var enrollmentIds = enrollments.Select(fd => fd.Id).ToList();
+        // Incluir todas las notas activas del cursado para que una instancia marcada inactiva
+        // no oculte una calificación menor a 7 al determinar la promoción para IEFI.
+        var grades = await bbdd.Grades
+            .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId))
+            .ToListAsync();
         var attendance = await bbdd.Attendances
             .Where(a => a.state && a.AttendanceDay.state && enrollmentIds.Contains(a.FileDivisionId)
                 && a.Status != DTO.ENUM.EnumAttendanceStatus.Pendiente)
+            .ToListAsync();
+        var recoveryStudents = await bbdd.DivisionExamRecoveryStudents
+            .Where(item => examIds.Contains(item.DivisionExamId)
+                && enrollmentIds.Contains(item.FileDivisionId))
             .ToListAsync();
         var expirationDate = DateTime.Today.AddYears(2);
 
         foreach (var enrollment in enrollments)
         {
+            // Una aprobación obtenida en IEFI o mesa de examen no se revierte al volver a cerrar el cursado.
+            if (enrollment.StudentFileSubjectStatus == DTO.ENUM.EnumStudentFileSubjectStatus.Aprobado)
+                continue;
+
             var calculatedStatus = CourseStatusCalculator.Calculate(
-                enrollment.Id, exams, grades, attendance);
+                enrollment.Id, exams, grades, recoveryStudents, attendance);
             enrollment.StudentFileSubjectStatus = calculatedStatus == DTO.ENUM.EnumStudentFileSubjectStatus.SinCursar
                 ? DTO.ENUM.EnumStudentFileSubjectStatus.Libre
                 : calculatedStatus;
@@ -292,23 +309,45 @@ public class TeacherCourses : ITeacherCourses
             .Select(enrollment => enrollment.Id)
             .ToList();
 
-        if (promotedEnrollmentIds.Count > 0)
+        var iefi = await bbdd.IEFIs.FirstOrDefaultAsync(item => item.DivisionId == divisionId && item.state);
+        if (promotedEnrollmentIds.Count > 0 && iefi == null)
         {
-            var iefi = await bbdd.IEFIs.FirstOrDefaultAsync(item => item.DivisionId == divisionId && item.state);
-            if (iefi == null)
-            {
-                iefi = new IEFI { DivisionId = divisionId, Date = DateTime.Today, Time = TimeOnly.MinValue };
-                bbdd.IEFIs.Add(iefi);
-                await bbdd.SaveChangesAsync();
-            }
+            iefi = new IEFI { DivisionId = divisionId, Date = DateTime.Today, Time = TimeOnly.MinValue };
+            bbdd.IEFIs.Add(iefi);
+            await bbdd.SaveChangesAsync();
+        }
 
-            var alreadyRegisteredIds = await bbdd.IEFIGrades
-                .Where(grade => grade.IEFIId == iefi.Id && promotedEnrollmentIds.Contains(grade.FileDivisionId))
-                .Select(grade => grade.FileDivisionId)
+        if (iefi != null)
+        {
+            // El nuevo cierre abre una instancia de edición de IEFI; solo el guardado del docente vuelve a bloquearla.
+            iefi.IsFinalized = false;
+            var currentIEFIGrades = await bbdd.IEFIGrades
+                .Where(grade => grade.IEFIId == iefi.Id)
                 .ToListAsync();
+            var promotedIds = promotedEnrollmentIds.ToHashSet();
+
+            // Si el estudiante dejó de cumplir la condición de promoción, se quita su inscripción pendiente.
+            // Los resultados ya cargados se conservan como historial.
+            var pendingRegistrationsToRemove = currentIEFIGrades
+                .Where(grade => !promotedIds.Contains(grade.FileDivisionId)
+                    && !grade.Grade.HasValue
+                    && (grade.GradeState == null || grade.GradeState == DTO.ENUM.EnumFinalGradeForIEFIandFExam.Pendiente))
+                .ToList();
+            bbdd.IEFIGrades.RemoveRange(pendingRegistrationsToRemove);
+
+            var alreadyRegisteredIds = currentIEFIGrades
+                .Where(grade => promotedIds.Contains(grade.FileDivisionId)
+                    && !pendingRegistrationsToRemove.Contains(grade))
+                .Select(grade => grade.FileDivisionId)
+                .ToHashSet();
             bbdd.IEFIGrades.AddRange(promotedEnrollmentIds
-                .Except(alreadyRegisteredIds)
-                .Select(fileDivisionId => new IEFIGrade { IEFIId = iefi.Id, FileDivisionId = fileDivisionId }));
+                .Where(fileDivisionId => !alreadyRegisteredIds.Contains(fileDivisionId))
+                .Select(fileDivisionId => new IEFIGrade
+                {
+                    IEFIId = iefi.Id,
+                    FileDivisionId = fileDivisionId,
+                    GradeState = DTO.ENUM.EnumFinalGradeForIEFIandFExam.Pendiente
+                }));
         }
 
         division.DivisionState = "Closed";

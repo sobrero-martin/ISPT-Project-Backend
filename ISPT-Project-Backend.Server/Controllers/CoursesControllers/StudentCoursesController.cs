@@ -1,4 +1,4 @@
-﻿using DTO.DTOs.CoursesDTO;
+using DTO.DTOs.CoursesDTO;
 using DTO.DTOs.CoursesDTO.InscriptionForm;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.SchoolYearDTO;

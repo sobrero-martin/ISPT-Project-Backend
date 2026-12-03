@@ -5,13 +5,7 @@ public class CourseGradeDTO
     public long FileDivisionId { get; set; }
     public string FileCode { get; set; } = "";
     public string StudentName { get; set; } = "";
-    public short? Grade { get; set; }
-    public short? OriginalGrade { get; set; }
+    public int? Grade { get; set; }
+    public int? OriginalGrade { get; set; }
     public bool IsRecovery { get; set; }
-}
-
-public class CourseGradeUpdateDTO
-{
-    public long FileDivisionId { get; set; }
-    public short? Grade { get; set; }
 }

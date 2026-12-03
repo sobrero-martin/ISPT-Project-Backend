@@ -5,7 +5,7 @@ namespace Repositorio.Implementations.Students;
 
 public interface IDegreesRepository
 {
-    public Task<ResponseDTO<List<DegreeDTO>>> GetDegreesByPersonId(long id);
-    public Task<ResponseDTO<string>> createDegree(DegreeDTO degreeDTO);
+    public Task<ResponseDTO<List<DegreeReadDTO>>> GetDegreesByPersonId(long id);
+    public Task<ResponseDTO<string>> createDegree(DegreePostDTO degreeDTO);
     public Task<ResponseDTO<string>> deleteDegree(long id);
 }

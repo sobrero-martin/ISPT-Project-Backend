@@ -1,5 +1,4 @@
-﻿using BD;
-using BD.Entidades;
+using BD;
 using BD.Entities;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.SchoolYearDTO;
@@ -14,18 +13,18 @@ namespace Repositorio.Repository.SchoolYears
 {
     public class SchoolYearRepository : ISchoolYearRepository
     {
-        private readonly AppDbContext context;
+        private readonly AppDbContext bbdd;
 
-        public SchoolYearRepository(AppDbContext context)
+        public SchoolYearRepository(AppDbContext bbdd)
         {
-            this.context = context;
+            this.bbdd = bbdd;
         }
 
-        public async Task<ResponseDTO<List<SchoolYearDTO>>> GetFull()
+        public async Task<ResponseDTO<List<SchoolYearReadDTO>>> GetFull()
         {
             try
             {
-                var schoolYearsData = await context.Set<SchoolYear>()
+                var schoolYearsData = await bbdd.Set<SchoolYear>()
                     .AsNoTracking()
                     .Include(s => s.Curriculum)
                         .ThenInclude(c => c.Career)
@@ -44,7 +43,7 @@ namespace Repositorio.Repository.SchoolYears
 
                 var groupedSchoolYears = schoolYearsData
                     .GroupBy(s => new { s.SchoolYearNumber, s.CurriculumId, s.CareerName, s.Resolution })
-                    .Select(g => new SchoolYearDTO
+                    .Select(g => new SchoolYearReadDTO
                     {
                         Id = g.First().Id,
                         CareerName = g.Key.CareerName,
@@ -58,7 +57,7 @@ namespace Repositorio.Repository.SchoolYears
                     })
                     .ToList();
 
-                return new ResponseDTO<List<SchoolYearDTO>>
+                return new ResponseDTO<List<SchoolYearReadDTO>>
                 {
                     StatusCode = HttpStatusCode.OK,
                     Message = "Listado de ciclos lectivos obtenido exitosamente.",
@@ -69,7 +68,7 @@ namespace Repositorio.Repository.SchoolYears
             {
                 Console.WriteLine($"Error al obtener el listado: {ex.Message}");
 
-                return new ResponseDTO<List<SchoolYearDTO>>
+                return new ResponseDTO<List<SchoolYearReadDTO>>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "Ocurrió un error al obtener el listado.",
@@ -78,13 +77,13 @@ namespace Repositorio.Repository.SchoolYears
             }
         }
 
-        public async Task<ResponseDTO<List<SchoolYearPostDTO>>> GetRaw()
+        public async Task<ResponseDTO<List<SchoolYearFormReadDTO>>> GetRaw()
         {
             try
             {
-                var schoolYears = await context.Set<SchoolYear>()
+                var schoolYears = await bbdd.Set<SchoolYear>()
                     .AsNoTracking()
-                    .Select(s => new SchoolYearPostDTO
+                    .Select(s => new SchoolYearFormReadDTO
                     {
                         Id = s.Id,
                         CurriculumId = s.CurriculumId,
@@ -92,7 +91,7 @@ namespace Repositorio.Repository.SchoolYears
                     })
                     .ToListAsync();
 
-                return new ResponseDTO<List<SchoolYearPostDTO>>
+                return new ResponseDTO<List<SchoolYearFormReadDTO>>
                 {
                     StatusCode = HttpStatusCode.OK,
                     Message = "Listado de ciclos lectivos obtenido exitosamente.",
@@ -103,7 +102,7 @@ namespace Repositorio.Repository.SchoolYears
             {
                 Console.WriteLine($"Error al obtener el listado de ciclos lectivos: {ex.Message}");
 
-                return new ResponseDTO<List<SchoolYearPostDTO>>
+                return new ResponseDTO<List<SchoolYearFormReadDTO>>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "Ocurrió un error al obtener el listado de ciclos lectivos.",
@@ -112,14 +111,14 @@ namespace Repositorio.Repository.SchoolYears
             }
         }
 
-        public async Task<ResponseDTO<SchoolYearPostDTO>> GetById(long id)
+        public async Task<ResponseDTO<SchoolYearFormReadDTO>> GetById(long id)
         {
             try
             {
-                var schoolYear = await context.Set<SchoolYear>()
+                var schoolYear = await bbdd.Set<SchoolYear>()
                     .AsNoTracking()
                     .Where(s => s.Id == id)
-                    .Select(s => new SchoolYearPostDTO
+                    .Select(s => new SchoolYearFormReadDTO
                     {
                         Id = s.Id,
                         CurriculumId = s.CurriculumId,
@@ -129,15 +128,10 @@ namespace Repositorio.Repository.SchoolYears
 
                 if (schoolYear == null)
                 {
-                    return new ResponseDTO<SchoolYearPostDTO>
-                    {
-                        StatusCode = HttpStatusCode.NotFound,
-                        Message = "Ciclo lectivo no encontrado.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_000");
                 }
 
-                return new ResponseDTO<SchoolYearPostDTO>
+                return new ResponseDTO<SchoolYearFormReadDTO>
                 {
                     StatusCode = HttpStatusCode.OK,
                     Message = "Ciclo lectivo obtenido exitosamente.",
@@ -146,9 +140,18 @@ namespace Repositorio.Repository.SchoolYears
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<SchoolYearFormReadDTO>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Ciclo lectivo no encontrado.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener el ciclo lectivo: {ex.Message}");
 
-                return new ResponseDTO<SchoolYearPostDTO>
+                return new ResponseDTO<SchoolYearFormReadDTO>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "Ocurrió un error al obtener el ciclo lectivo.",
@@ -159,19 +162,15 @@ namespace Repositorio.Repository.SchoolYears
 
         public async Task<ResponseDTO<SchoolYearPostDTO>> Post(SchoolYearPostDTO schoolYear)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 if (schoolYear.StartDate >= schoolYear.EndDate)
                 {
-                    return new ResponseDTO<SchoolYearPostDTO>
-                    {
-                        StatusCode = HttpStatusCode.BadRequest,
-                        Message = "La fecha de inicio debe ser anterior a la fecha de fin.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_000");
                 }
 
-                var existingYears = await context.Set<SchoolYear>()
+                var existingYears = await bbdd.Set<SchoolYear>()
                     .Where(sy => sy.CurriculumId == schoolYear.CurriculumId &&
                                  sy.SchoolYearNumber == schoolYear.SchoolYearNumber &&
                                  schoolYear.Years.Contains(sy.YearNumber))
@@ -181,12 +180,7 @@ namespace Repositorio.Repository.SchoolYears
                 if (existingYears.Any())
                 {
                     var yearsFormatted = string.Join(", ", existingYears);
-                    return new ResponseDTO<SchoolYearPostDTO>
-                    {
-                        StatusCode = HttpStatusCode.Conflict,
-                        Message = $"Ya existen registros creados para el año lectivo {schoolYear.SchoolYearNumber} en los siguientes años de cursado: {yearsFormatted}.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_001");
                 }
 
                 foreach (var yearNum in schoolYear.Years)
@@ -196,21 +190,21 @@ namespace Repositorio.Repository.SchoolYears
                         CurriculumId = schoolYear.CurriculumId,
                         SchoolYearNumber = schoolYear.SchoolYearNumber,
                         YearNumber = yearNum,
-                        StartDate = schoolYear.StartDate, 
-                        EndDate = schoolYear.EndDate       
+                        StartDate = schoolYear.StartDate,
+                        EndDate = schoolYear.EndDate
                     };
 
-                    await context.Set<SchoolYear>().AddAsync(schoolYearEntity);
-                    await context.SaveChangesAsync();
+                    await bbdd.Set<SchoolYear>().AddAsync(schoolYearEntity);
+                    await bbdd.SaveChangesAsync();
 
-                    var subjectIds = await context.Set<Subject>()
+                    var subjectIds = await bbdd.Set<Subject>()
                         .Where(s => s.CurriculumId == schoolYearEntity.CurriculumId && s.Year == yearNum)
                         .Select(s => s.Id)
                         .ToListAsync();
 
                     if (!subjectIds.Any()) continue;
 
-                    var divisionTemplates = await context.Set<DivisionTemplate>()
+                    var divisionTemplates = await bbdd.Set<DivisionTemplate>()
                         .Where(d => subjectIds.Contains(d.SubjectId) && d.state && d.TemplateState)
                         .ToListAsync();
 
@@ -223,12 +217,12 @@ namespace Repositorio.Repository.SchoolYears
                         DivisionState = "Active",
                     }).ToList();
 
-                    await context.Set<Division>().AddRangeAsync(divisions);
-                    await context.SaveChangesAsync();
+                    await bbdd.Set<Division>().AddRangeAsync(divisions);
+                    await bbdd.SaveChangesAsync();
 
                     var divisionTemplateIds = divisionTemplates.Select(dt => dt.Id).ToList();
 
-                    var scheduleTemplates = await context.Set<ScheduleTemplate>()
+                    var scheduleTemplates = await bbdd.Set<ScheduleTemplate>()
                         .Where(s => divisionTemplateIds.Contains(s.DivisionTemplateId))
                         .ToListAsync();
 
@@ -252,8 +246,9 @@ namespace Repositorio.Repository.SchoolYears
                             }
                         }
 
-                        await context.Set<Schedule>().AddRangeAsync(schedules);
-                        await context.SaveChangesAsync();
+                        await bbdd.Set<Schedule>().AddRangeAsync(schedules);
+                        await bbdd.SaveChangesAsync();
+                        await transaction.CommitAsync();
                     }
                 }
 
@@ -266,6 +261,23 @@ namespace Repositorio.Repository.SchoolYears
             }
             catch (Exception ex)
             {
+
+                await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<SchoolYearPostDTO>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "La fecha de inicio debe ser anterior a la fecha de fin.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_001")
+                    return new ResponseDTO<SchoolYearPostDTO>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Ya existen registros para este año lectivo en uno o más años de cursado.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al crear el ciclo lectivo: {ex.Message}");
 
                 return new ResponseDTO<SchoolYearPostDTO>
@@ -275,31 +287,23 @@ namespace Repositorio.Repository.SchoolYears
                     Object = null
                 };
             }
+
         }
 
         public async Task<ResponseDTO<string>> UpdateRegistrationDates(long id, UpdateSchoolYearRegistrationDatesDTO dates)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 if (dates == null || dates.StartDate.Date >= dates.EndDate.Date)
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.BadRequest,
-                        Message = "La fecha de inicio debe ser anterior a la fecha de fin.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_000");
 
-                var selectedSchoolYear = await context.Set<SchoolYear>()
+                var selectedSchoolYear = await bbdd.Set<SchoolYear>()
                     .FirstOrDefaultAsync(schoolYear => schoolYear.Id == id && schoolYear.state);
                 if (selectedSchoolYear == null)
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.NotFound,
-                        Message = "Ciclo lectivo no encontrado.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_001");
 
-                var relatedSchoolYears = await context.Set<SchoolYear>()
+                var relatedSchoolYears = await bbdd.Set<SchoolYear>()
                     .Where(schoolYear => schoolYear.CurriculumId == selectedSchoolYear.CurriculumId
                         && schoolYear.SchoolYearNumber == selectedSchoolYear.SchoolYearNumber
                         && schoolYear.state)
@@ -311,7 +315,8 @@ namespace Repositorio.Repository.SchoolYears
                     schoolYear.EndDate = dates.EndDate.Date;
                 }
 
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
                 return new ResponseDTO<string>
                 {
                     StatusCode = HttpStatusCode.OK,
@@ -321,6 +326,23 @@ namespace Repositorio.Repository.SchoolYears
             }
             catch (Exception ex)
             {
+
+                await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "La fecha de inicio debe ser anterior a la fecha de fin.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_001")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Ciclo lectivo no encontrado.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al actualizar las fechas de inscripción del ciclo lectivo: {ex.Message}");
                 return new ResponseDTO<string>
                 {
@@ -329,6 +351,7 @@ namespace Repositorio.Repository.SchoolYears
                     Object = null
                 };
             }
+
         }
     }
 }

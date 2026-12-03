@@ -1,4 +1,4 @@
-using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.CoursesDTO;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.SchoolYearDTO;
@@ -103,7 +103,7 @@ public class TeacherCoursesController :  ControllerBase
 
     [HttpPut("students/observation")]
     [Authorize(Roles = "Docente")]
-    public async Task<IActionResult> UpdateFileDivisionObservation(FileDivisionObservationDTO observation)
+    public async Task<IActionResult> UpdateFileDivisionObservation(FileDivisionObservationPostDTO observation)
     {
         if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var teacherId)) return Unauthorized();
         var res = await teacherCoursesRepository.UpdateFileDivisionObservation(observation, teacherId);

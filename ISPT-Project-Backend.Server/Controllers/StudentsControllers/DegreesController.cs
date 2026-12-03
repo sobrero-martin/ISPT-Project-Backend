@@ -27,7 +27,7 @@ public class DegreesController : ControllerBase
 
     [HttpPost]
     [Authorize(Roles = "Directivo,Preceptor")]
-    public async Task<IActionResult> createDegree(DegreeDTO degreeDTO)
+    public async Task<IActionResult> createDegree(DegreePostDTO degreeDTO)
     {
         var res = await degreesRepository.createDegree(degreeDTO);
         return StatusCode((int)res.StatusCode, res);

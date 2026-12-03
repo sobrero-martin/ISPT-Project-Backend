@@ -1,5 +1,4 @@
 using BD;
-using BD.Entidades;
 using BD.Entities;
 using DTO.DTOs.CoursesDTO;
 using DTO.DTOs.DTO_Response;
@@ -40,7 +39,7 @@ public class TeacherCourses : ITeacherCourses
                 .ToListAsync();
 
             if (courses.Count == 0) throw new Exception("TeacherWithoutCoursesAssigned");
-            
+
             return new ResponseDTO<List<TeacherCoursesDTO>>
             {
                 Message = "¡Cursos del docente cargados con éxito!",
@@ -79,22 +78,12 @@ public class TeacherCourses : ITeacherCourses
                 .FirstOrDefaultAsync();
 
             if (division == null)
-                return new ResponseDTO<List<CourseStudentDTO>>
-                {
-                    StatusCode = HttpStatusCode.NotFound,
-                    Message = "No se encontró el curso seleccionado.",
-                    Object = null
-                };
+                throw new Exception("NotFound");
 
             var isAssignedTeacher = await bbdd.TeacherDivisions.AnyAsync(item =>
                 item.TeacherId == teacherId && item.DivisionId == division.DivisionTemplateId && item.state);
             if (!isAssignedTeacher)
-                return new ResponseDTO<List<CourseStudentDTO>>
-                {
-                    StatusCode = HttpStatusCode.Forbidden,
-                    Message = "No estás asignado a este curso.",
-                    Object = null
-                };
+                throw new Exception("BadRequest");
 
             var enrollments = await bbdd.FileDivisions.AsNoTracking()
                 .Where(item => item.state
@@ -164,6 +153,22 @@ public class TeacherCourses : ITeacherCourses
         }
         catch (Exception e)
         {
+
+            if (e.Message == "NotFound")
+                return new ResponseDTO<List<CourseStudentDTO>>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "No se encontró el curso seleccionado.",
+                    Object = null
+                };
+            if (e.Message == "BadRequest")
+                return new ResponseDTO<List<CourseStudentDTO>>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "No estás asignado a este curso.",
+                    Object = null
+                };
+
             Console.WriteLine($"Error al obtener estudiantes del curso ({divisionId}): {e}");
             return new ResponseDTO<List<CourseStudentDTO>>
             {
@@ -174,185 +179,263 @@ public class TeacherCourses : ITeacherCourses
         }
     }
 
-    public async Task<ResponseDTO<FileDivisionObservationDTO>> GetFileDivisionObservation(long fileDivisionId, long teacherId)
+    public async Task<ResponseDTO<FileDivisionObservationReadDTO>> GetFileDivisionObservation(long fileDivisionId, long teacherId)
     {
-        var enrollment = await bbdd.FileDivisions.AsNoTracking()
-            .Where(item => item.Id == fileDivisionId && item.state
-                && item.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado
-                && item.Division != null && item.Division.state)
-            .Select(item => new
-            {
-                item.Id,
-                item.FileDivisionObservations,
-                item.Division!.DivisionTemplateId
-            })
-            .FirstOrDefaultAsync();
-
-        if (enrollment == null)
-            return new ResponseDTO<FileDivisionObservationDTO>
-            {
-                StatusCode = HttpStatusCode.NotFound,
-                Message = "No se encontró la inscripción del estudiante.",
-                Object = null
-            };
-
-        var isAssignedTeacher = await bbdd.TeacherDivisions.AnyAsync(item =>
-            item.TeacherId == teacherId && item.DivisionId == enrollment.DivisionTemplateId && item.state);
-        if (!isAssignedTeacher)
-            return new ResponseDTO<FileDivisionObservationDTO>
-            {
-                StatusCode = HttpStatusCode.Forbidden,
-                Message = "No estás asignado a este curso.",
-                Object = null
-            };
-
-        return new ResponseDTO<FileDivisionObservationDTO>
+        try
         {
-            StatusCode = HttpStatusCode.OK,
-            Message = "Observación del cursado obtenida con éxito.",
-            Object = new FileDivisionObservationDTO
+            var enrollment = await bbdd.FileDivisions.AsNoTracking()
+                .Where(item => item.Id == fileDivisionId && item.state
+                    && item.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado
+                    && item.Division != null && item.Division.state)
+                .Select(item => new
+                {
+                    item.Id,
+                    item.FileDivisionObservations,
+                    item.Division!.DivisionTemplateId
+                })
+                .FirstOrDefaultAsync();
+
+            if (enrollment == null)
+                throw new Exception("NotFound");
+
+            var isAssignedTeacher = await bbdd.TeacherDivisions.AnyAsync(item =>
+                item.TeacherId == teacherId && item.DivisionId == enrollment.DivisionTemplateId && item.state);
+            if (!isAssignedTeacher)
+                throw new Exception("BadRequest");
+
+            return new ResponseDTO<FileDivisionObservationReadDTO>
             {
-                FileDivisionId = enrollment.Id,
-                Observation = enrollment.FileDivisionObservations
-            }
-        };
+                StatusCode = HttpStatusCode.OK,
+                Message = "Observación del cursado obtenida con éxito.",
+                Object = new FileDivisionObservationReadDTO
+                {
+                    FileDivisionId = enrollment.Id,
+                    Observation = enrollment.FileDivisionObservations
+                }
+            };
+
+        }
+        catch (Exception ex)
+        {
+
+            if (ex.Message == "NotFound")
+                return new ResponseDTO<FileDivisionObservationReadDTO>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "No se encontró la inscripción del estudiante.",
+                    Object = null
+                };
+            if (ex.Message == "BadRequest")
+                return new ResponseDTO<FileDivisionObservationReadDTO>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "No estás asignado a este curso.",
+                    Object = null
+                };
+
+            return new ResponseDTO<FileDivisionObservationReadDTO>
+            {
+                StatusCode = HttpStatusCode.InternalServerError,
+                Message = "Ocurrió un error al completar la operación.",
+                Object = null
+            };
+        }
     }
 
-    public async Task<ResponseDTO<string>> UpdateFileDivisionObservation(FileDivisionObservationDTO observation, long teacherId)
+    public async Task<ResponseDTO<string>> UpdateFileDivisionObservation(FileDivisionObservationPostDTO observation, long teacherId)
     {
-        var enrollment = await bbdd.FileDivisions
-            .Include(item => item.Division)
-            .FirstOrDefaultAsync(item => item.Id == observation.FileDivisionId && item.state
-                && item.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado
-                && item.Division != null && item.Division.state);
-
-        if (enrollment == null)
-            return new ResponseDTO<string>
-            {
-                StatusCode = HttpStatusCode.NotFound,
-                Message = "No se encontró la inscripción del estudiante.",
-                Object = null
-            };
-
-        var isAssignedTeacher = await bbdd.TeacherDivisions.AnyAsync(item =>
-            item.TeacherId == teacherId && item.DivisionId == enrollment.Division!.DivisionTemplateId && item.state);
-        if (!isAssignedTeacher)
-            return new ResponseDTO<string>
-            {
-                StatusCode = HttpStatusCode.Forbidden,
-                Message = "No estás asignado a este curso.",
-                Object = null
-            };
-
-        enrollment.FileDivisionObservations = observation.Observation;
-        await bbdd.SaveChangesAsync();
-
-        return new ResponseDTO<string>
+        using var transaction = await bbdd.Database.BeginTransactionAsync();
+        try
         {
-            StatusCode = HttpStatusCode.OK,
-            Message = "Observación del cursado actualizada con éxito.",
-            Object = "Observación guardada."
-        };
+            var enrollment = await bbdd.FileDivisions
+                .Include(item => item.Division)
+                .FirstOrDefaultAsync(item => item.Id == observation.FileDivisionId && item.state
+                    && item.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado
+                    && item.Division != null && item.Division.state);
+
+            if (enrollment == null)
+                throw new Exception("NotFound");
+
+            var isAssignedTeacher = await bbdd.TeacherDivisions.AnyAsync(item =>
+                item.TeacherId == teacherId && item.DivisionId == enrollment.Division!.DivisionTemplateId && item.state);
+            if (!isAssignedTeacher)
+                throw new Exception("BadRequest");
+
+            enrollment.FileDivisionObservations = observation.Observation;
+            await bbdd.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.OK,
+                Message = "Observación del cursado actualizada con éxito.",
+                Object = "Observación guardada."
+            };
+
+        }
+        catch (Exception ex)
+        {
+
+            await transaction.RollbackAsync();
+            if (ex.Message == "NotFound")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "No se encontró la inscripción del estudiante.",
+                    Object = null
+                };
+            if (ex.Message == "BadRequest")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "No estás asignado a este curso.",
+                    Object = null
+                };
+
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.InternalServerError,
+                Message = "Ocurrió un error al completar la operación.",
+                Object = null
+            };
+        }
+
     }
 
     public async Task<ResponseDTO<string>> CloseDivision(long divisionId, long teacherId)
     {
-        await using var transaction = await bbdd.Database.BeginTransactionAsync();
-        var division = await bbdd.Divisions.FirstOrDefaultAsync(d => d.Id == divisionId);
-        if (division == null) return new() { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró el curso." };
-        if (!await bbdd.TeacherDivisions.AnyAsync(td => td.DivisionId == division.DivisionTemplateId && td.TeacherId == teacherId))
-            return new() { StatusCode = HttpStatusCode.Forbidden, Message = "No estás asignado a este curso." };
-        if (division.DivisionState == "Closed")
-            return new() { StatusCode = HttpStatusCode.Conflict, Message = "El curso ya está cerrado." };
-
-        var enrollments = await bbdd.FileDivisions
-            .Where(fd => fd.DivisionId == divisionId && fd.state && fd.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado)
-            .ToListAsync();
-        var exams = await bbdd.DivisionExams.Where(e => e.DivisionId == divisionId && e.state).ToListAsync();
-        var examIds = exams.Select(exam => exam.Id).ToList();
-        var enrollmentIds = enrollments.Select(fd => fd.Id).ToList();
-        // Incluir todas las notas activas del cursado para que una instancia marcada inactiva
-        // no oculte una calificación menor a 7 al determinar la promoción para IEFI.
-        var grades = await bbdd.Grades
-            .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId))
-            .ToListAsync();
-        var attendance = await bbdd.Attendances
-            .Where(a => a.state && a.AttendanceDay.state && enrollmentIds.Contains(a.FileDivisionId)
-                && a.Status != DTO.ENUM.EnumAttendanceStatus.Pendiente)
-            .ToListAsync();
-        var recoveryStudents = await bbdd.DivisionExamRecoveryStudents
-            .Where(item => examIds.Contains(item.DivisionExamId)
-                && enrollmentIds.Contains(item.FileDivisionId))
-            .ToListAsync();
-        var expirationDate = DateTime.Today.AddYears(2);
-
-        foreach (var enrollment in enrollments)
+        using var transaction = await bbdd.Database.BeginTransactionAsync();
+        try
         {
-            // Una aprobación obtenida en IEFI o mesa de examen no se revierte al volver a cerrar el cursado.
-            if (enrollment.StudentFileSubjectStatus == DTO.ENUM.EnumStudentFileSubjectStatus.Aprobado)
-                continue;
+            var division = await bbdd.Divisions.FirstOrDefaultAsync(d => d.Id == divisionId);
+            if (division == null) throw new Exception("NotFound");
+            if (!await bbdd.TeacherDivisions.AnyAsync(td => td.DivisionId == division.DivisionTemplateId && td.TeacherId == teacherId))
+                throw new Exception("BadRequest");
+            if (division.DivisionState == "Closed")
+                throw new Exception("Closed");
 
-            var calculatedStatus = CourseStatusCalculator.Calculate(
-                enrollment.Id, exams, grades, recoveryStudents, attendance);
-            enrollment.StudentFileSubjectStatus = calculatedStatus == DTO.ENUM.EnumStudentFileSubjectStatus.SinCursar
-                ? DTO.ENUM.EnumStudentFileSubjectStatus.Libre
-                : calculatedStatus;
-            enrollment.StudentSubjectDateExpiration = enrollment.StudentFileSubjectStatus is DTO.ENUM.EnumStudentFileSubjectStatus.Regular
-                or DTO.ENUM.EnumStudentFileSubjectStatus.Promocional
-                ? expirationDate
-                : null;
-        }
-
-        var promotedEnrollmentIds = enrollments
-            .Where(enrollment => enrollment.StudentFileSubjectStatus == DTO.ENUM.EnumStudentFileSubjectStatus.Promocional)
-            .Select(enrollment => enrollment.Id)
-            .ToList();
-
-        var iefi = await bbdd.IEFIs.FirstOrDefaultAsync(item => item.DivisionId == divisionId && item.state);
-        if (promotedEnrollmentIds.Count > 0 && iefi == null)
-        {
-            iefi = new IEFI { DivisionId = divisionId, Date = DateTime.Today, Time = TimeOnly.MinValue };
-            bbdd.IEFIs.Add(iefi);
-            await bbdd.SaveChangesAsync();
-        }
-
-        if (iefi != null)
-        {
-            // El nuevo cierre abre una instancia de edición de IEFI; solo el guardado del docente vuelve a bloquearla.
-            iefi.IsFinalized = false;
-            var currentIEFIGrades = await bbdd.IEFIGrades
-                .Where(grade => grade.IEFIId == iefi.Id)
+            var enrollments = await bbdd.FileDivisions
+                .Where(fd => fd.DivisionId == divisionId && fd.state && fd.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado)
                 .ToListAsync();
-            var promotedIds = promotedEnrollmentIds.ToHashSet();
+            var exams = await bbdd.DivisionExams.Where(e => e.DivisionId == divisionId && e.state).ToListAsync();
+            var examIds = exams.Select(exam => exam.Id).ToList();
+            var enrollmentIds = enrollments.Select(fd => fd.Id).ToList();
+ 
+            var grades = await bbdd.Grades
+                .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId))
+                .ToListAsync();
+            var attendance = await bbdd.Attendances
+                .Where(a => a.state && a.AttendanceDay.state && enrollmentIds.Contains(a.FileDivisionId)
+                    && a.Status != DTO.ENUM.EnumAttendanceStatus.Pendiente)
+                .ToListAsync();
+            var recoveryStudents = await bbdd.DivisionExamRecoveryStudents
+                .Where(item => examIds.Contains(item.DivisionExamId)
+                    && enrollmentIds.Contains(item.FileDivisionId))
+                .ToListAsync();
+            var expirationDate = DateTime.Today.AddYears(2);
 
-            // Si el estudiante dejó de cumplir la condición de promoción, se quita su inscripción pendiente.
-            // Los resultados ya cargados se conservan como historial.
-            var pendingRegistrationsToRemove = currentIEFIGrades
-                .Where(grade => !promotedIds.Contains(grade.FileDivisionId)
-                    && !grade.Grade.HasValue
-                    && (grade.GradeState == null || grade.GradeState == DTO.ENUM.EnumFinalGradeForIEFIandFExam.Pendiente))
+            foreach (var enrollment in enrollments)
+            {
+                if (enrollment.StudentFileSubjectStatus == DTO.ENUM.EnumStudentFileSubjectStatus.Aprobado)
+                    continue;
+
+                var calculatedStatus = CourseStatusCalculator.Calculate(
+                    enrollment.Id, exams, grades, recoveryStudents, attendance);
+                enrollment.StudentFileSubjectStatus = calculatedStatus == DTO.ENUM.EnumStudentFileSubjectStatus.SinCursar
+                    ? DTO.ENUM.EnumStudentFileSubjectStatus.Libre
+                    : calculatedStatus;
+                enrollment.StudentSubjectDateExpiration = enrollment.StudentFileSubjectStatus is DTO.ENUM.EnumStudentFileSubjectStatus.Regular
+                    or DTO.ENUM.EnumStudentFileSubjectStatus.Promocional
+                    ? expirationDate
+                    : null;
+            }
+
+            var promotedEnrollmentIds = enrollments
+                .Where(enrollment => enrollment.StudentFileSubjectStatus == DTO.ENUM.EnumStudentFileSubjectStatus.Promocional)
+                .Select(enrollment => enrollment.Id)
                 .ToList();
-            bbdd.IEFIGrades.RemoveRange(pendingRegistrationsToRemove);
 
-            var alreadyRegisteredIds = currentIEFIGrades
-                .Where(grade => promotedIds.Contains(grade.FileDivisionId)
-                    && !pendingRegistrationsToRemove.Contains(grade))
-                .Select(grade => grade.FileDivisionId)
-                .ToHashSet();
-            bbdd.IEFIGrades.AddRange(promotedEnrollmentIds
-                .Where(fileDivisionId => !alreadyRegisteredIds.Contains(fileDivisionId))
-                .Select(fileDivisionId => new IEFIGrade
-                {
-                    IEFIId = iefi.Id,
-                    FileDivisionId = fileDivisionId,
-                    GradeState = DTO.ENUM.EnumFinalGradeForIEFIandFExam.Pendiente
-                }));
+            var iefi = await bbdd.IEFIs.FirstOrDefaultAsync(item => item.DivisionId == divisionId && item.state);
+            if (promotedEnrollmentIds.Count > 0 && iefi == null)
+            {
+                iefi = new IEFI { DivisionId = divisionId, Date = DateTime.Today, Time = TimeOnly.MinValue };
+                bbdd.IEFIs.Add(iefi);
+                await bbdd.SaveChangesAsync();
+            }
+
+            if (iefi != null)
+            {
+                iefi.IsFinalized = false;
+                var currentIEFIGrades = await bbdd.IEFIGrades
+                    .Where(grade => grade.IEFIId == iefi.Id)
+                    .ToListAsync();
+                var promotedIds = promotedEnrollmentIds.ToHashSet();
+
+                var pendingRegistrationsToRemove = currentIEFIGrades
+                    .Where(grade => !promotedIds.Contains(grade.FileDivisionId)
+                        && !grade.Grade.HasValue
+                        && (grade.GradeState == null || grade.GradeState == DTO.ENUM.EnumFinalGradeForIEFIandFExam.Pendiente))
+                    .ToList();
+                bbdd.IEFIGrades.RemoveRange(pendingRegistrationsToRemove);
+
+                var alreadyRegisteredIds = currentIEFIGrades
+                    .Where(grade => promotedIds.Contains(grade.FileDivisionId)
+                        && !pendingRegistrationsToRemove.Contains(grade))
+                    .Select(grade => grade.FileDivisionId)
+                    .ToHashSet();
+                bbdd.IEFIGrades.AddRange(promotedEnrollmentIds
+                    .Where(fileDivisionId => !alreadyRegisteredIds.Contains(fileDivisionId))
+                    .Select(fileDivisionId => new IEFIGrade
+                    {
+                        IEFIId = iefi.Id,
+                        FileDivisionId = fileDivisionId,
+                        GradeState = DTO.ENUM.EnumFinalGradeForIEFIandFExam.Pendiente
+                    }));
+            }
+
+            division.DivisionState = "Closed";
+            await bbdd.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return new() {
+                StatusCode = HttpStatusCode.OK, 
+                Message = "Curso cerrado y regularidades calculadas.", 
+                Object = "Curso cerrado." 
+            };
+
         }
+        catch (Exception ex)
+        {
 
-        division.DivisionState = "Closed";
-        await bbdd.SaveChangesAsync();
-        await transaction.CommitAsync();
-        return new() { StatusCode = HttpStatusCode.OK, Message = "Curso cerrado y regularidades calculadas.", Object = "Curso cerrado." };
+            await transaction.RollbackAsync();
+            if (ex.Message == "NotFound")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "No se encontró el curso.",
+                    Object = null
+                };
+            if (ex.Message == "BadRequest")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "No estás asignado a este curso.",
+                    Object = null
+                };
+            if (ex.Message == "Closed")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "El curso ya está cerrado.",
+                    Object = null
+                };
+
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.InternalServerError,
+                Message = "Ocurrió un error al completar la operación.",
+                Object = null
+            };
+        }
     }
 
     public async Task<ResponseDTO<List<ScheduleDTO>>> GetScheduleByDivisionId(long id)
@@ -371,10 +454,10 @@ public class TeacherCourses : ITeacherCourses
                 StatusCode = HttpStatusCode.OK
             };
         }
-        catch(Exception e)
+        catch (Exception e)
         {
             Console.WriteLine($"Error al intentar obtener el horario de la división: " + e.Message);
-            
+
             return new ResponseDTO<List<ScheduleDTO>>()
             {
                 Message = "¡Error al intentar obtener el horario de la división!",

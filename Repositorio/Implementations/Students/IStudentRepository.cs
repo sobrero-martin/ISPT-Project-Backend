@@ -7,12 +7,12 @@ namespace Repositorio.Implementations.Students;
 
 public interface IStudentRepository : IPersonRepository
 {
-    public Task<ResponseDTO<List<StudentDTO>>> GetAllStudents();
-    public Task<ResponseDTO<List<StudentFileDivisionDTO>>> GetStudentsBySchoolYearId(long schoolYearId);
+    public Task<ResponseDTO<List<StudentReadDTO>>> GetAllStudents();
+    public Task<ResponseDTO<List<StudentFileDivisionReadDTO>>> GetStudentsBySchoolYearId(long schoolYearId);
     public Task<ResponseDTO<List<StudentSubjectDTO>>> GetStudentSubjects(long personId);
     public Task<ResponseDTO<List<StudentEvaluationDTO>>> GetStudentEvaluations(long personId, long fileDivisionId);
     public Task<ResponseDTO<List<StudentAttendanceDTO>>> GetStudentAttendance(long personId, long fileDivisionId);
     public Task<ResponseDTO<List<StudentInDangerDTO>>> GetStudentsInDanger();
     public Task<ResponseDTO<string>> UpdateStudentRiskStatus(UpdateStudentRiskStatusDTO request);
-    public Task<ResponseDTO<int>> ImportStudentsFromExcel(Stream fileStream);
+    public Task<ResponseDTO<int?>> ImportStudentsFromExcel(Stream fileStream);
 }

@@ -1,4 +1,4 @@
-﻿using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using System;
@@ -9,8 +9,8 @@ namespace Repositorio.Implementations.Careers
 {
     public interface ICareerRepository
     {
-        Task<ResponseDTO<List<CareerDTO>>> GetFull();
-        Task<ResponseDTO<CareerDTO>> GetById(long id);
+        Task<ResponseDTO<List<CareerReadDTO>>> GetFull();
+        Task<ResponseDTO<CareerReadDTO>> GetById(long id);
         Task<ResponseDTO<string>> Put(long id, CareerPostDTO careerPostDTO);
         Task<ResponseDTO<string>> Post(CareerPostDTO careerPostDTO);
     }

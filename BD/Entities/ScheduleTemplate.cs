@@ -1,4 +1,4 @@
-﻿using BD.Entidades;
+using BD.Entities;
 using System;
 using System.Collections.Generic;
 using System.Text;

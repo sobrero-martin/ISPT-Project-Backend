@@ -1,12 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
-using BD.Entidades;
 using BD.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using File = BD.Entidades.File;
+using File = BD.Entities.File;
 using DTO.ENUM;
 
 namespace BD
@@ -57,6 +56,9 @@ namespace BD
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.Entity<Correlative>().HasKey(item => new { item.SubjectId, item.SubjectCorrelativeId });
+            builder.Entity<Attendance>().HasKey(item => new { item.AttendanceDayId, item.FileDivisionId });
+            builder.Entity<FinalExamGrade>().HasKey(item => new { item.FinalExamId, item.FileDivisionId });
             builder.Entity<IEFIGrade>().HasKey(x => new { x.IEFIId, x.FileDivisionId });
             builder.Entity<DivisionExam>()
                 .HasOne(evaluation => evaluation.RecoveredEvaluation)
@@ -176,7 +178,7 @@ namespace BD
 
             foreach (var entry in entries)
             {
-                if (entry.Entity is IAuditableEntity entity)
+                if (entry.Entity is BaseEntityWithoutId entity)
                 {
                     if (entry.State == EntityState.Added)
                     {
@@ -189,10 +191,10 @@ namespace BD
                     {
                         entity.UpdatedAt = now;
                         entity.UpdatedBy = actorId;
-                        entry.Property(nameof(IAuditableEntity.UpdatedAt)).IsModified = true;
-                        entry.Property(nameof(IAuditableEntity.UpdatedBy)).IsModified = true;
-                        entry.Property(nameof(IAuditableEntity.CreatedAt)).IsModified = false;
-                        entry.Property(nameof(IAuditableEntity.CreatedBy)).IsModified = false;
+                        entry.Property(nameof(BaseEntityWithoutId.UpdatedAt)).IsModified = true;
+                        entry.Property(nameof(BaseEntityWithoutId.UpdatedBy)).IsModified = true;
+                        entry.Property(nameof(BaseEntityWithoutId.CreatedAt)).IsModified = false;
+                        entry.Property(nameof(BaseEntityWithoutId.CreatedBy)).IsModified = false;
                     }
                 }
 

@@ -1,4 +1,4 @@
-﻿using DTO.DTOs.DTO_Response;
+using DTO.DTOs.DTO_Response;
 using DTO.DTOs.SchoolYearDTO;
 using System;
 using System.Collections.Generic;

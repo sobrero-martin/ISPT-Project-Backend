@@ -51,7 +51,7 @@ public class PositionController : ControllerBase
 
     [HttpPost]
     [Authorize(Roles = "Directivo")]
-    public async Task<IActionResult> CreatePosition(PersonDTO personDTO)
+    public async Task<IActionResult> CreatePosition(PersonPostDTO personDTO)
     {
         var res = await positionRepository.AddPerson(personDTO);
         return StatusCode((int)res.StatusCode, res);
@@ -67,7 +67,7 @@ public class PositionController : ControllerBase
 
     [HttpPut]
     [Authorize(Roles = "Directivo")]
-    public async Task<IActionResult> UpdatePosition(PersonDTO personDTO)
+    public async Task<IActionResult> UpdatePosition(PersonPostDTO personDTO)
     {
         var res = await positionRepository.EditPerson(personDTO);
         return StatusCode((int)res.StatusCode, res);
@@ -75,7 +75,7 @@ public class PositionController : ControllerBase
 
     [HttpPut("contact")]
     [Authorize(Roles = "Directivo")]
-    public async Task<IActionResult> UpdateContact(ContactDTO contactDTO)
+    public async Task<IActionResult> UpdateContact(ContactPostDTO contactDTO)
     {
         var res = await positionRepository.EditContact(contactDTO);
         return StatusCode((int)res.StatusCode, res);
@@ -83,7 +83,7 @@ public class PositionController : ControllerBase
 
     [HttpPut("observation")]
     [Authorize(Roles = "Directivo")]
-    public async Task<IActionResult> UpdateObservation(ObservationDTO observationDTO)
+    public async Task<IActionResult> UpdateObservation(ObservationPostDTO observationDTO)
     {
         var res = await positionRepository.EditObservation(observationDTO);
         return StatusCode((int)res.StatusCode, res);

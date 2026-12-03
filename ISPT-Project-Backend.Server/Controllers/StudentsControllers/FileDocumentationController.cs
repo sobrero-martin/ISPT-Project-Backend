@@ -34,7 +34,7 @@ public class FileDocumentationController : ControllerBase
     
     [HttpPut]
     [Authorize(Roles = "Directivo,Preceptor")]
-    public async Task<ActionResult> ChangeDocumentsStatus(FileDocumentation documentation)
+    public async Task<ActionResult> ChangeDocumentsStatus(FileDocumentationPostDTO documentation)
     {
         var response = await fileDocsRepository.ChangeDocumentsStatus(documentation);
         return StatusCode((int)response.StatusCode, response);

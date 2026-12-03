@@ -1,4 +1,4 @@
-﻿using DTO.DTOs.DTO_Response;
+using DTO.DTOs.DTO_Response;
 using DTO.DTOs.ExamDTO;
 using System;
 using System.Collections.Generic;
@@ -8,8 +8,8 @@ namespace Repositorio.Implementations.Exams
 {
     public interface IFinalExamRepository
     {
-        Task<ResponseDTO<List<FinalExamDTO>>> GetFull(long? teacherPersonId = null);
-        Task<ResponseDTO<FinalExamPostDTO>> GetFinalExamById(long id, long? teacherPersonId = null);
+        Task<ResponseDTO<List<FinalExamReadDTO>>> GetFull(long? teacherPersonId = null);
+        Task<ResponseDTO<FinalExamDetailReadDTO>> GetFinalExamById(long id, long? teacherPersonId = null);
         Task<ResponseDTO<string>> Post(FinalExamPostDTO exam);
         Task<ResponseDTO<string>> Edit(FinalExamPostDTO exam);
         Task<ResponseDTO<string>> Delete(long id);

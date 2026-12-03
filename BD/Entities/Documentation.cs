@@ -1,9 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 
-namespace BD.Entidades
+namespace BD.Entities
 {
     [Index(nameof(FileId), nameof(Date), IsUnique = true)]
     public class Documentation : BaseEntity

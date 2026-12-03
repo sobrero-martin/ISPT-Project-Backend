@@ -50,7 +50,7 @@ public class TeacherController : ControllerBase
 
     [HttpPost]
     [Authorize(Roles = "Directivo")]
-    public async Task<IActionResult> CreateTeacher(PersonDTO personDTO)
+    public async Task<IActionResult> CreateTeacher(PersonPostDTO personDTO)
     {
         var res = await teacherRepository.AddPerson(personDTO);
         return StatusCode((int)res.StatusCode, res);
@@ -67,7 +67,7 @@ public class TeacherController : ControllerBase
 
     [HttpPut]
     [Authorize(Roles = "Directivo")]
-    public async Task<IActionResult> UpdateTeacher(PersonDTO personDTO)
+    public async Task<IActionResult> UpdateTeacher(PersonPostDTO personDTO)
     {
         var res = await teacherRepository.EditPerson(personDTO);
         return StatusCode((int)res.StatusCode, res);
@@ -75,7 +75,7 @@ public class TeacherController : ControllerBase
 
     [HttpPut("contact")]
     [Authorize(Roles = "Directivo")]
-    public async Task<IActionResult> UpdateContact(ContactDTO contactDTO)
+    public async Task<IActionResult> UpdateContact(ContactPostDTO contactDTO)
     {
         var res = await teacherRepository.EditContact(contactDTO);
         return StatusCode((int)res.StatusCode, res);
@@ -83,7 +83,7 @@ public class TeacherController : ControllerBase
 
     [HttpPut("observation")]
     [Authorize(Roles = "Directivo")]
-    public async Task<IActionResult> UpdateObservation(ObservationDTO observationDTO)
+    public async Task<IActionResult> UpdateObservation(ObservationPostDTO observationDTO)
     {
         var res = await teacherRepository.EditObservation(observationDTO);
         return StatusCode((int)res.StatusCode, res);

@@ -23,7 +23,7 @@ public class NewsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<ResponseDTO<List<NewsDTO>>>> GetAll()
+    public async Task<ActionResult<ResponseDTO<List<NewsReadDTO>>>> GetAll()
     {
         var response = await newsRepository.GetAll();
         return StatusCode((int)response.StatusCode, response);
@@ -31,7 +31,7 @@ public class NewsController : ControllerBase
 
     [HttpPost]
     [Authorize(Roles = "Directivo,Preceptor")]
-    public async Task<ActionResult<ResponseDTO<NewsDTO>>> Create(NewsPostDTO newsPostDTO)
+    public async Task<ActionResult<ResponseDTO<NewsReadDTO>>> Create(NewsPostDTO newsPostDTO)
     {
         var userId = User.FindFirst("ID")?.Value;
         if (!Guid.TryParse(userId, out _))

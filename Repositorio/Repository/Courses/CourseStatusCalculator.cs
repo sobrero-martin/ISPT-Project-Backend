@@ -1,4 +1,3 @@
-using BD.Entidades;
 using BD.Entities;
 using DTO.ENUM;
 

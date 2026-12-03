@@ -1,9 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace BD.Entidades
+namespace BD.Entities
 {
     [Index(nameof(Code), IsUnique = true)]
     public class Subject : BaseEntity

@@ -1,4 +1,4 @@
-﻿using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using Microsoft.AspNetCore.Authorization;
@@ -19,8 +19,6 @@ namespace ISPT_Project_Backend.Server.Controllers
         {
             this.correlativeRepository = correlativeRepository;
         }
-
-
 
         [HttpPost("{subjectId:long}/saveChanges")]
         [Authorize(Roles = "Directivo")]

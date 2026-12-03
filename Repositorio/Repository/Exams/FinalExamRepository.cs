@@ -1,5 +1,4 @@
-﻿using BD;
-using BD.Entidades;
+using BD;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.ExamDTO;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +11,7 @@ namespace Repositorio.Repository.Exams
 {
     public class FinalExamRepository : IFinalExamRepository
     {
-        private readonly AppDbContext context;
+        private readonly AppDbContext bbdd;
 
         private static int GetMonthIndex(DateTime date) => date.Year * 12 + date.Month;
 
@@ -34,44 +33,34 @@ namespace Repositorio.Repository.Exams
                     .ToHashSet();
         }
 
-        public FinalExamRepository(AppDbContext context)
+        public FinalExamRepository(AppDbContext bbdd)
         {
-            this.context = context;
+            this.bbdd = bbdd;
         }
 
         public async Task<ResponseDTO<List<FinalExamStudentGradeDTO>>> GetRegisteredStudents(long finalExamId, long? teacherPersonId = null)
         {
             try
             {
-                var exam = await context.FinalExams.AsNoTracking()
+                var exam = await bbdd.FinalExams.AsNoTracking()
                     .Where(item => item.Id == finalExamId && item.state)
                     .Select(item => new { item.Id, item.Date })
                     .FirstOrDefaultAsync();
 
                 if (exam == null)
-                    return new ResponseDTO<List<FinalExamStudentGradeDTO>>
-                    {
-                        StatusCode = HttpStatusCode.NotFound,
-                        Message = "No se encontró la mesa de examen.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_000");
 
                 var teacherRole = teacherPersonId.HasValue
-                    ? await context.FinalExamTribunals.AsNoTracking()
+                    ? await bbdd.FinalExamTribunals.AsNoTracking()
                         .Where(member => member.FinalExamId == finalExamId && member.PersonId == teacherPersonId.Value && member.state)
                         .Select(member => (EnumFinalExamTribunalRole?)member.FinalExamTribunalRole)
                         .FirstOrDefaultAsync()
                     : null;
                 if (teacherPersonId.HasValue && !teacherRole.HasValue)
-                    return new ResponseDTO<List<FinalExamStudentGradeDTO>>
-                    {
-                        StatusCode = HttpStatusCode.Forbidden,
-                        Message = "No estás asignado al tribunal de esta mesa.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_001");
                 var canEditGrade = teacherRole == EnumFinalExamTribunalRole.Titular;
 
-                var students = await context.FinalExamGrades.AsNoTracking()
+                var students = await bbdd.FinalExamGrades.AsNoTracking()
                     .Where(grade => grade.FinalExamId == finalExamId && grade.state)
                     .OrderBy(grade => grade.FileDivision!.FileCurriculum.File.Code)
                     .Select(grade => new FinalExamStudentGradeDTO
@@ -105,40 +94,47 @@ namespace Repositorio.Repository.Exams
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<List<FinalExamStudentGradeDTO>>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró la mesa de examen.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_001")
+                    return new ResponseDTO<List<FinalExamStudentGradeDTO>>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No estás asignado al tribunal de esta mesa.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener estudiantes inscriptos a la mesa: {ex.Message}");
                 return new ResponseDTO<List<FinalExamStudentGradeDTO>>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "No se pudieron obtener los estudiantes de la mesa.",
-                    Object = null
+                    Object = null,
                 };
             }
         }
 
         public async Task<ResponseDTO<string>> SaveStudentGrade(long finalExamId, long fileDivisionId, int? grade, long teacherPersonId)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
-                if (!await context.FinalExamTribunals.AnyAsync(member => member.FinalExamId == finalExamId
+                if (!await bbdd.FinalExamTribunals.AnyAsync(member => member.FinalExamId == finalExamId
                     && member.PersonId == teacherPersonId
                     && member.FinalExamTribunalRole == EnumFinalExamTribunalRole.Titular
                     && member.state))
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.Forbidden,
-                        Message = "Solo el docente titular puede cargar las notas de esta mesa.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_000");
 
                 if (grade.HasValue && (grade.Value < 1 || grade.Value > 10))
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.BadRequest,
-                        Message = "La nota debe estar entre 1 y 10.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_001");
 
-                var registration = await context.FinalExamGrades
+                var registration = await bbdd.FinalExamGrades
                     .Include(item => item.FileDivision)
                     .ThenInclude(fileDivision => fileDivision!.FileCurriculum)
                     .ThenInclude(fileCurriculum => fileCurriculum.File)
@@ -146,12 +142,7 @@ namespace Repositorio.Repository.Exams
                     .FirstOrDefaultAsync(item => item.FinalExamId == finalExamId
                         && item.FileDivisionId == fileDivisionId && item.state);
                 if (registration == null)
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.NotFound,
-                        Message = "El estudiante no está inscripto a esta mesa.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_002");
 
                 registration.Grade = grade;
                 registration.GradeState = grade == null
@@ -163,7 +154,7 @@ namespace Repositorio.Repository.Exams
                 if (registration.GradeState == EnumFinalGradeForIEFIandFExam.Aprobado && registration.FileDivision?.FileCurriculum != null && registration.FinalExam != null)
                 {
                     var fileId = registration.FileDivision.FileCurriculum.FileId;
-                    var subjectFileDivisions = await context.FileDivisions
+                    var subjectFileDivisions = await bbdd.FileDivisions
                         .Where(fileDivision => fileDivision.state
                             && fileDivision.FileCurriculum.FileId == fileId
                             && fileDivision.Division!.DivisionTemplate!.SubjectId == registration.FinalExam.SubjectId)
@@ -175,7 +166,8 @@ namespace Repositorio.Repository.Exams
                     }
                 }
 
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
                 return new ResponseDTO<string>
                 {
                     StatusCode = HttpStatusCode.OK,
@@ -185,21 +177,46 @@ namespace Repositorio.Repository.Exams
             }
             catch (Exception ex)
             {
+
+                await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Solo el docente titular puede cargar las notas de esta mesa.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_001")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "La nota debe estar entre 1 y 10.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_002")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "El estudiante no está inscripto a esta mesa.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al guardar nota de mesa de examen: {ex.Message}");
                 return new ResponseDTO<string>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "No se pudo guardar la nota de la mesa.",
-                    Object = null
+                    Object = null,
                 };
             }
+
         }
 
         public async Task<ResponseDTO<List<StudentFinalExamOptionDTO>>> GetStudentOptions(long fileDivisionId, long studentPersonId)
         {
             try
             {
-                var enrollment = await context.FileDivisions.AsNoTracking()
+                var enrollment = await bbdd.FileDivisions.AsNoTracking()
                     .Where(fd => fd.Id == fileDivisionId && fd.state
                         && fd.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado
                         && fd.FileCurriculum.File.StudentId == studentPersonId)
@@ -213,19 +230,14 @@ namespace Repositorio.Repository.Exams
                     .FirstOrDefaultAsync();
 
                 if (enrollment == null)
-                    return new ResponseDTO<List<StudentFinalExamOptionDTO>>
-                    {
-                        StatusCode = HttpStatusCode.NotFound,
-                        Message = "No se encontró una inscripción aceptada a este espacio curricular.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_000");
 
-                var exams = await context.FinalExams.AsNoTracking()
+                var exams = await bbdd.FinalExams.AsNoTracking()
                     .Where(exam => exam.state && exam.SubjectId == enrollment.SubjectId)
                     .Include(exam => exam.Subject)
                     .ToListAsync();
                 var examIds = exams.Select(exam => exam.Id).ToList();
-                var registrations = await context.FinalExamGrades.AsNoTracking()
+                var registrations = await bbdd.FinalExamGrades.AsNoTracking()
                     .Where(grade => grade.state && examIds.Contains(grade.FinalExamId)
                         && grade.FileDivision!.FileCurriculumId == enrollment.FileCurriculumId
                         && grade.FinalExam!.SubjectId == enrollment.SubjectId
@@ -234,7 +246,7 @@ namespace Repositorio.Repository.Exams
                     .ToListAsync();
                 var activeRegistration = registrations.FirstOrDefault();
                 var now = DateTime.Now;
-                var latestGradedExam = await context.FinalExamGrades.AsNoTracking()
+                var latestGradedExam = await bbdd.FinalExamGrades.AsNoTracking()
                     .Where(grade => grade.state
                         && grade.FileDivision!.FileCurriculumId == enrollment.FileCurriculumId
                         && grade.FinalExam!.SubjectId == enrollment.SubjectId
@@ -253,7 +265,7 @@ namespace Repositorio.Repository.Exams
                         || (exam.Date.Date == now.Date && exam.Time > TimeOnly.FromDateTime(now))), latestGradedExam.Date);
                 var visibleExamIds = upcomingExams.Select(exam => exam.Id).ToHashSet();
 
-                var tribunals = await context.FinalExamTribunals.AsNoTracking()
+                var tribunals = await bbdd.FinalExamTribunals.AsNoTracking()
                     .Where(member => visibleExamIds.Contains(member.FinalExamId) && member.state)
                     .Include(member => member.Person)
                     .ToListAsync();
@@ -301,58 +313,58 @@ namespace Repositorio.Repository.Exams
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<List<StudentFinalExamOptionDTO>>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró una inscripción aceptada a este espacio curricular.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener fechas de examen del estudiante: {ex.Message}");
                 return new ResponseDTO<List<StudentFinalExamOptionDTO>>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "No se pudieron obtener las fechas de examen.",
-                    Object = null
+                    Object = null,
                 };
             }
         }
 
         public async Task<ResponseDTO<string>> RegisterStudent(long finalExamId, long fileDivisionId, long studentPersonId)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
-                var exam = await context.FinalExams.FirstOrDefaultAsync(item => item.Id == finalExamId && item.state);
+                var exam = await bbdd.FinalExams.FirstOrDefaultAsync(item => item.Id == finalExamId && item.state);
                 var now = DateTime.Now;
                 if (exam == null || exam.Date.Date < now.Date
                     || (exam.Date.Date == now.Date && exam.Time <= TimeOnly.FromDateTime(now)))
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "La fecha de examen ya no está disponible.", Object = null };
+                    throw new Exception("BusinessRule_000");
 
                 var registrationDeadline = exam.Date.Date.Add(exam.Time.ToTimeSpan()).AddHours(-48);
                 if (now > registrationDeadline)
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.Conflict,
-                        Message = "El plazo de inscripción cerró. Solo podés inscribirte hasta 48 horas antes del examen.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_001");
 
-                var enrollment = await context.FileDivisions.FirstOrDefaultAsync(fd => fd.Id == fileDivisionId && fd.state
+                var enrollment = await bbdd.FileDivisions.FirstOrDefaultAsync(fd => fd.Id == fileDivisionId && fd.state
                     && fd.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado
                     && fd.FileCurriculum.File.StudentId == studentPersonId
                     && fd.Division!.DivisionTemplate!.SubjectId == exam.SubjectId);
                 if (enrollment == null)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Forbidden, Message = "No tenés una inscripción aceptada a este espacio curricular.", Object = null };
+                    throw new Exception("BusinessRule_002");
 
-                var activeRegistration = await context.FinalExamGrades
+                var activeRegistration = await bbdd.FinalExamGrades
                     .Include(grade => grade.FinalExam)
                     .FirstOrDefaultAsync(grade => grade.state && grade.Grade == null && grade.GradeState == EnumFinalGradeForIEFIandFExam.Pendiente
                         && grade.FileDivision!.FileCurriculumId == enrollment.FileCurriculumId
                         && grade.FinalExam!.SubjectId == exam.SubjectId);
                 if (activeRegistration != null && activeRegistration.FinalExamId != finalExamId)
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.Conflict,
-                        Message = "Ya estás inscripto a otro turno de este espacio curricular. Cancelá esa inscripción para elegir un turno nuevo.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_003");
                 if (activeRegistration != null)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Conflict, Message = "Ya estás inscripto a esta mesa.", Object = null };
+                    throw new Exception("BusinessRule_004");
 
-                var latestGradedExam = await context.FinalExamGrades.AsNoTracking()
+                var latestGradedExam = await bbdd.FinalExamGrades.AsNoTracking()
                     .Where(grade => grade.state
                         && grade.FileDivision!.FileCurriculumId == enrollment.FileCurriculumId
                         && grade.FinalExam!.SubjectId == exam.SubjectId
@@ -363,21 +375,16 @@ namespace Repositorio.Repository.Exams
                     .FirstOrDefaultAsync();
                 if (latestGradedExam != null)
                 {
-                    var upcomingExams = await context.FinalExams.AsNoTracking()
+                    var upcomingExams = await bbdd.FinalExams.AsNoTracking()
                         .Where(item => item.state && item.SubjectId == exam.SubjectId
                             && (item.Date.Date > now.Date || (item.Date.Date == now.Date && item.Time > TimeOnly.FromDateTime(now))))
                         .ToListAsync();
                     var nextTurnExamIds = GetNextTurnExamIds(upcomingExams, latestGradedExam.Date);
                     if (!nextTurnExamIds.Contains(exam.Id))
-                        return new ResponseDTO<string>
-                        {
-                            StatusCode = HttpStatusCode.Conflict,
-                            Message = "Ya rendiste este espacio curricular. Podrás inscribirte en el próximo turno disponible.",
-                            Object = null
-                        };
+                        throw new Exception("BusinessRule_005");
                 }
 
-                context.FinalExamGrades.Add(new FinalExamGrade
+                bbdd.FinalExamGrades.Add(new FinalExamGrade
                 {
                     FinalExamId = finalExamId,
                     FileDivisionId = fileDivisionId,
@@ -385,21 +392,69 @@ namespace Repositorio.Repository.Exams
                     GradeState = EnumFinalGradeForIEFIandFExam.Pendiente
                 });
 
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.Created, Message = "Inscripción a la mesa realizada con éxito.", Object = "Inscripción registrada." };
             }
             catch (Exception ex)
             {
+
+                await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "La fecha de examen ya no está disponible.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_001")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "El plazo de inscripción cerró. Solo podés inscribirte hasta 48 horas antes del examen.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_002")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No tenés una inscripción aceptada a este espacio curricular.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_003")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Ya estás inscripto a otro turno de este espacio curricular. Cancelá esa inscripción para elegir un turno nuevo.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_004")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Ya estás inscripto a esta mesa.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_005")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Ya rendiste este espacio curricular. Podrás inscribirte en el próximo turno disponible.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al inscribir estudiante a mesa: {ex.Message}");
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "No se pudo realizar la inscripción.", Object = null };
             }
+
         }
 
         public async Task<ResponseDTO<string>> CancelStudentRegistration(long finalExamId, long fileDivisionId, long studentPersonId)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
-                var registration = await context.FinalExamGrades
+                var registration = await bbdd.FinalExamGrades
                     .Include(grade => grade.FinalExam)
                     .Include(grade => grade.FileDivision)
                     .ThenInclude(enrollment => enrollment!.FileCurriculum)
@@ -408,34 +463,46 @@ namespace Repositorio.Repository.Exams
                         && grade.Grade == null && grade.GradeState == EnumFinalGradeForIEFIandFExam.Pendiente
                         && grade.FileDivision!.FileCurriculum.File.StudentId == studentPersonId);
                 if (registration == null)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró una inscripción cancelable.", Object = null };
+                    throw new Exception("BusinessRule_000");
 
-                context.FinalExamGrades.Remove(registration);
-                await context.SaveChangesAsync();
+                bbdd.FinalExamGrades.Remove(registration);
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.OK, Message = "Inscripción cancelada con éxito.", Object = "Inscripción cancelada." };
             }
             catch (Exception ex)
             {
+
+                await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró una inscripción cancelable.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al cancelar inscripción a mesa: {ex.Message}");
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "No se pudo cancelar la inscripción.", Object = null };
             }
+
         }
 
-        public async Task<ResponseDTO<List<FinalExamDTO>>> GetFull(long? teacherPersonId = null)
+        public async Task<ResponseDTO<List<FinalExamReadDTO>>> GetFull(long? teacherPersonId = null)
         {
             try
             {
-                var examsQuery = context.Set<FinalExam>()
+                var examsQuery = bbdd.Set<FinalExam>()
                     .AsNoTracking()
                     .Where(fe => fe.state);
                 if (teacherPersonId.HasValue)
                 {
-                    examsQuery = examsQuery.Where(exam => context.FinalExamTribunals.Any(member =>
+                    examsQuery = examsQuery.Where(exam => bbdd.FinalExamTribunals.Any(member =>
                         member.FinalExamId == exam.Id && member.PersonId == teacherPersonId.Value && member.state));
                 }
 
                 var exams = await examsQuery
-                    .Select(e => new FinalExamDTO
+                    .Select(e => new FinalExamReadDTO
                     {
                         Id = e.Id,
                         SubjectId = e.SubjectId,
@@ -447,7 +514,7 @@ namespace Repositorio.Repository.Exams
                     })
                     .ToListAsync();
 
-                return new ResponseDTO<List<FinalExamDTO>>
+                return new ResponseDTO<List<FinalExamReadDTO>>
                 {
                     StatusCode = System.Net.HttpStatusCode.OK,
                     Object = exams,
@@ -457,7 +524,7 @@ namespace Repositorio.Repository.Exams
             catch (Exception ex)
             {
                 Console.WriteLine($"Error al obtener el listado de mesas de exámen: {ex.Message}");
-                return new ResponseDTO<List<FinalExamDTO>>
+                return new ResponseDTO<List<FinalExamReadDTO>>
                 {
                     StatusCode = System.Net.HttpStatusCode.InternalServerError,
                     Object = null,
@@ -466,44 +533,34 @@ namespace Repositorio.Repository.Exams
             }
         }
 
-        public async Task<ResponseDTO<FinalExamPostDTO>> GetFinalExamById(long id, long? teacherPersonId = null)
+        public async Task<ResponseDTO<FinalExamDetailReadDTO>> GetFinalExamById(long id, long? teacherPersonId = null)
         {
             try
             {
-                if (teacherPersonId.HasValue && !await context.FinalExamTribunals.AnyAsync(member =>
+                if (teacherPersonId.HasValue && !await bbdd.FinalExamTribunals.AnyAsync(member =>
                     member.FinalExamId == id && member.PersonId == teacherPersonId.Value && member.state))
-                    return new ResponseDTO<FinalExamPostDTO>
-                    {
-                        StatusCode = HttpStatusCode.Forbidden,
-                        Message = "No estás asignado al tribunal de esta mesa.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_000");
 
-                var exam = await context.Set<FinalExam>()
+                var exam = await bbdd.Set<FinalExam>()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(e => e.Id == id);
 
                 if (exam == null)
                 {
-                    return new ResponseDTO<FinalExamPostDTO>
-                    {
-                        StatusCode = HttpStatusCode.NotFound,
-                        Message = "No se encontró la mesa de examen solicitada.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_001");
                 }
-                
-                var tribunals = await context.FinalExamTribunals
+
+                var tribunals = await bbdd.FinalExamTribunals
                     .AsNoTracking()
                     .Where(t => t.FinalExamId == id)
                     .ToListAsync();
-                
+
                 var president =
                     tribunals.FirstOrDefault(t => t.FinalExamTribunalRole == EnumFinalExamTribunalRole.Titular);
-                
+
                 var vocals = tribunals.Where(t => t.FinalExamTribunalRole == EnumFinalExamTribunalRole.Vocal).ToList();
-                
-                var examDto = new FinalExamPostDTO
+
+                var examDto = new FinalExamDetailReadDTO
                 {
                     Id = exam.Id,
                     SubjectId = exam.SubjectId,
@@ -519,7 +576,7 @@ namespace Repositorio.Repository.Exams
                     }
                 };
 
-                return new ResponseDTO<FinalExamPostDTO>
+                return new ResponseDTO<FinalExamDetailReadDTO>
                 {
                     StatusCode = HttpStatusCode.OK,
                     Message = "Operación exitosa.",
@@ -528,20 +585,36 @@ namespace Repositorio.Repository.Exams
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<FinalExamDetailReadDTO>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No estás asignado al tribunal de esta mesa.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_001")
+                    return new ResponseDTO<FinalExamDetailReadDTO>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró la mesa de examen solicitada.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener la mesa de examen con ID {id}: {ex.Message}");
 
-                return new ResponseDTO<FinalExamPostDTO>
+                return new ResponseDTO<FinalExamDetailReadDTO>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "Ocurrió un error al consultar la mesa de examen.",
-                    Object = null
+                    Object = null,
                 };
             }
         }
 
         public async Task<ResponseDTO<string>> Post(FinalExamPostDTO exam)
         {
-            using var transaction = await context.Database.BeginTransactionAsync();
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 var finalExamEntity = new FinalExam
@@ -554,10 +627,10 @@ namespace Repositorio.Repository.Exams
                     PageNumber = exam.PageNumber
                 };
 
-                context.Set<FinalExam>().Add(finalExamEntity);
-                await context.SaveChangesAsync();
+                bbdd.Set<FinalExam>().Add(finalExamEntity);
+                await bbdd.SaveChangesAsync();
 
-                context.FinalExamTribunals.Add(new FinalExamTribunal()
+                bbdd.FinalExamTribunals.Add(new FinalExamTribunal()
                 {
                     FinalExamId = finalExamEntity.Id,
                     FinalExamTribunalRole = EnumFinalExamTribunalRole.Titular,
@@ -566,7 +639,7 @@ namespace Repositorio.Repository.Exams
 
                 if (exam.Tribunal.Vocal1Id is > 0)
                 {
-                    context.FinalExamTribunals.Add(new FinalExamTribunal()
+                    bbdd.FinalExamTribunals.Add(new FinalExamTribunal()
                     {
                         FinalExamId = finalExamEntity.Id,
                         FinalExamTribunalRole = EnumFinalExamTribunalRole.Vocal,
@@ -576,7 +649,7 @@ namespace Repositorio.Repository.Exams
 
                 if (exam.Tribunal.Vocal2Id is > 0)
                 {
-                    context.FinalExamTribunals.Add(new FinalExamTribunal()
+                    bbdd.FinalExamTribunals.Add(new FinalExamTribunal()
                     {
                         FinalExamId = finalExamEntity.Id,
                         FinalExamTribunalRole = EnumFinalExamTribunalRole.Vocal,
@@ -584,7 +657,7 @@ namespace Repositorio.Repository.Exams
                     });
                 }
 
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
                 await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
@@ -603,25 +676,21 @@ namespace Repositorio.Repository.Exams
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "Ocurrió un error al crear la mesa de examen.",
-                    Object = null
+                    Object = null,
                 };
             }
         }
 
         public async Task<ResponseDTO<string>> Edit(FinalExamPostDTO exam)
         {
-            using var transaction = await context.Database.BeginTransactionAsync();
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
-                var existingExam = await context.Set<FinalExam>().FindAsync(exam.Id);
+                var existingExam = await bbdd.Set<FinalExam>().FindAsync(exam.Id);
 
                 if (existingExam == null)
                 {
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.NotFound,
-                        Message = "No se encontró la mesa de examen especificada."
-                    };
+                    throw new Exception("BusinessRule_000");
                 }
 
                 existingExam.SubjectId = exam.SubjectId;
@@ -630,11 +699,11 @@ namespace Repositorio.Repository.Exams
                 existingExam.RecordBook = exam.RecordBook;
                 existingExam.PageNumber = exam.PageNumber;
 
-                var currentTribunals = await context.FinalExamTribunals
+                var currentTribunals = await bbdd.FinalExamTribunals
                     .Where(t => t.FinalExamId == exam.Id)
                     .ToListAsync();
 
-                context.FinalExamTribunals.RemoveRange(currentTribunals);
+                bbdd.FinalExamTribunals.RemoveRange(currentTribunals);
 
                 var newTribunalList = new List<FinalExamTribunal>
                 {
@@ -666,9 +735,9 @@ namespace Repositorio.Repository.Exams
                     });
                 }
 
-                context.FinalExamTribunals.AddRange(newTribunalList);
+                bbdd.FinalExamTribunals.AddRange(newTribunalList);
 
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
                 await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
@@ -680,28 +749,37 @@ namespace Repositorio.Repository.Exams
             }
             catch (Exception ex)
             {
+
                 Console.WriteLine($"Error al actualizar la mesa de examen: {ex.Message}");
                 await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró la mesa de examen especificada.",
+                        Object = null
+                    };
+
 
                 return new ResponseDTO<string>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "Ocurrió un error al actualizar la mesa de examen.",
-                    Object = null
+                    Object = null,
                 };
             }
         }
 
         public async Task<ResponseDTO<string>> Delete(long id)
         {
-            using var transaction = context.Database.BeginTransaction();
+            using var transaction = bbdd.Database.BeginTransaction();
             try
             {
-                var me = await context.Set<FinalExam>().FirstOrDefaultAsync(f => f.Id == id);
+                var me = await bbdd.Set<FinalExam>().FirstOrDefaultAsync(f => f.Id == id);
                 if (me == null) throw new Exception("FinalExamNotFound");
 
                 me.state = false;
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
                 await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
@@ -721,14 +799,14 @@ namespace Repositorio.Repository.Exams
                     {
                         StatusCode = HttpStatusCode.NotFound,
                         Message = "La mesa de examen que se desea eliminar no existe.",
-                        Object = null
+                        Object = null,
                     };
 
                 return new ResponseDTO<string>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "Ocurrió un error al eliminar la mesa de examen.",
-                    Object = null
+                    Object = null,
                 };
             }
         }

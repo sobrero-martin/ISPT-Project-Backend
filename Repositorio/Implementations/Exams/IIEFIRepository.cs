@@ -5,8 +5,8 @@ namespace Repositorio.Implementations.Exams
 {
     public interface IIEFIRepository
     {
-        Task<ResponseDTO<List<IEFIDTO>>> GetFull();
-        Task<ResponseDTO<IEFIPostDTO>> GetIEFIById(long id);
+        Task<ResponseDTO<List<IEFIReadDTO>>> GetFull();
+        Task<ResponseDTO<IEFIReadDTO>> GetIEFIById(long id);
         Task<ResponseDTO<string>> Post(IEFIPostDTO iefi);
         Task<ResponseDTO<string>> Edit(IEFIPostDTO iefi);
         Task<ResponseDTO<string>> Delete(long id);

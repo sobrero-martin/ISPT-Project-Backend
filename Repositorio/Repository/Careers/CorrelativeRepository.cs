@@ -1,5 +1,5 @@
-﻿using BD;
-using BD.Entidades;
+using BD;
+using BD.Entities;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using Microsoft.EntityFrameworkCore;
@@ -12,25 +12,26 @@ namespace Repositorio.Repository.Careers
 {
     public class CorrelativeRepository : ICorrelativeRepository
     {
-        private readonly AppDbContext context;
+        private readonly AppDbContext bbdd;
 
-        public CorrelativeRepository(AppDbContext context)
+        public CorrelativeRepository(AppDbContext bbdd)
         {
-            this.context = context;
+            this.bbdd = bbdd;
         }
 
         public async Task<ResponseDTO<bool>> SaveChanges(long subjectId, List<CorrelativeChangeDTO> changes)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 foreach (var change in changes)
                 {
-                    var correlativa = await context.Set<Correlative>()
+                    var correlativa = await bbdd.Set<Correlative>()
                         .FirstOrDefaultAsync(c => c.SubjectId == subjectId && c.SubjectCorrelativeId == change.SubjectCorrelativeId);
 
                     if (change.IsCorrelative && correlativa == null)
                     {
-                        await context.Set<Correlative>().AddAsync(new Correlative
+                        await bbdd.Set<Correlative>().AddAsync(new Correlative
                         {
                             SubjectId = subjectId,
                             SubjectCorrelativeId = change.SubjectCorrelativeId,
@@ -39,7 +40,7 @@ namespace Repositorio.Repository.Careers
                     }
                     else if (!change.IsCorrelative && correlativa != null)
                     {
-                        context.Set<Correlative>().Remove(correlativa);
+                        bbdd.Set<Correlative>().Remove(correlativa);
                     }
 
                     if (correlativa != null && correlativa.IsMandatory != change.IsMandatory)
@@ -47,7 +48,8 @@ namespace Repositorio.Repository.Careers
                         correlativa.IsMandatory = change.IsMandatory;
                     }
                 }
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
 
                 return new ResponseDTO<bool>
                 {
@@ -58,6 +60,7 @@ namespace Repositorio.Repository.Careers
             }
             catch (Exception ex)
             {
+                await transaction.RollbackAsync();
                 Console.WriteLine($"Error al guardar los cambios en correlativas: {ex.Message}");
                 return new ResponseDTO<bool>
                 {
@@ -66,6 +69,7 @@ namespace Repositorio.Repository.Careers
                     Message = "Ocurrió un error al guardar los cambios en correlativas"
                 };
             }
+
         }
 
     }

@@ -1,4 +1,4 @@
-﻿using DTO.DTOs.DTO_Response;
+using DTO.DTOs.DTO_Response;
 using DTO.DTOs.ExamDTO;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -20,7 +20,7 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpGet]
         [Authorize(Roles = "Directivo,Preceptor,Docente,Estudiante")]
-        public async Task<ActionResult<ResponseDTO<List<FinalExamDTO>>>> GetFull()
+        public async Task<ActionResult<ResponseDTO<List<FinalExamReadDTO>>>> GetFull()
         {
             long? teacherPersonId = null;
             if (User.IsInRole("Docente"))
@@ -35,7 +35,7 @@ namespace ISPT_Project_Backend.Server.Controllers
         
         [HttpGet("{id:long}")]
         [Authorize(Roles = "Directivo,Preceptor,Docente")]
-        public async Task<ActionResult<ResponseDTO<List<FinalExamDTO>>>> GetFinalExamById(long id)
+        public async Task<ActionResult<ResponseDTO<FinalExamDetailReadDTO>>> GetFinalExamById(long id)
         {
             long? teacherPersonId = null;
             if (User.IsInRole("Docente"))

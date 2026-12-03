@@ -1,5 +1,4 @@
 using BD;
-using BD.Entidades;
 using BD.Entities;
 using DTO.DTOs.CoursesDTO;
 using DTO.DTOs.DTO_Response;
@@ -59,28 +58,28 @@ namespace Repositorio.Repository.Courses
             try
             {
                 if (!Enum.IsDefined(divisionExamDTO.Type))
-                    return Error<string>(HttpStatusCode.BadRequest, "El tipo de instancia evaluativa no es válido.");
+                    throw new Exception("BusinessRule_000");
 
                 DivisionExam? recoveredEvaluation = null;
                 if (divisionExamDTO.Type == EnumExamTypes.Recuperatorio)
                 {
                     if (!divisionExamDTO.RecoveredEvaluationId.HasValue)
-                        return Error<string>(HttpStatusCode.BadRequest, "Seleccioná la instancia evaluativa que se va a recuperar.");
+                        throw new Exception("BusinessRule_001");
 
                     recoveredEvaluation = await bbdd.DivisionExams.FirstOrDefaultAsync(item =>
                         item.Id == divisionExamDTO.RecoveredEvaluationId.Value
                         && item.DivisionId == divisionExamDTO.DivisionId
                         && item.state);
                     if (recoveredEvaluation == null || recoveredEvaluation.Type == EnumExamTypes.Recuperatorio)
-                        return Error<string>(HttpStatusCode.BadRequest, "La instancia original no es válida para recuperar.");
+                        throw new Exception("BusinessRule_002");
 
                     if (await bbdd.DivisionExams.AnyAsync(item => item.state
                         && item.Type == EnumExamTypes.Recuperatorio
                         && item.RecoveredEvaluationId == recoveredEvaluation.Id))
-                        return Error<string>(HttpStatusCode.Conflict, "Ya existe un recuperatorio para esta instancia.");
+                        throw new Exception("BusinessRule_003");
                 }
                 else if (divisionExamDTO.RecoveredEvaluationId.HasValue)
-                    return Error<string>(HttpStatusCode.BadRequest, "Solo un recuperatorio puede vincularse a otra instancia.");
+                    throw new Exception("BusinessRule_004");
 
                 var divisionExam = new DivisionExam
                 {
@@ -105,8 +104,45 @@ namespace Repositorio.Repository.Courses
             }
             catch (Exception ex)
             {
+
                 Console.WriteLine($"Error al crear la instancia evaluativa: {ex.Message}");
                 await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "El tipo de instancia evaluativa no es válido.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_001")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Seleccioná la instancia evaluativa que se va a recuperar.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_002")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "La instancia original no es válida para recuperar.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_003")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Ya existe un recuperatorio para esta instancia.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_004")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Solo un recuperatorio puede vincularse a otra instancia.",
+                        Object = null
+                    };
+
 
                 return new ResponseDTO<string>
                 {
@@ -127,7 +163,7 @@ namespace Repositorio.Repository.Courses
 
                 if (divisionExam.Type != EnumExamTypes.Recuperatorio
                     && await bbdd.DivisionExams.AnyAsync(item => item.state && item.RecoveredEvaluationId == evaluationId))
-                    return Error<string>(HttpStatusCode.Conflict, "No se puede eliminar una instancia que tiene un recuperatorio asociado.");
+                    throw new Exception("BusinessRule_000");
 
                 divisionExam.state = false;
                 if (divisionExam.Type == EnumExamTypes.Recuperatorio)
@@ -150,8 +186,17 @@ namespace Repositorio.Repository.Courses
             }
             catch (Exception ex)
             {
+
                 Console.WriteLine($"Error al eliminar la instancia evaluativa: {ex.Message}");
                 await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se puede eliminar una instancia que tiene un recuperatorio asociado.",
+                        Object = null
+                    };
+
 
                 if (ex.Message.Contains("NotFound"))
                     return new ResponseDTO<string>
@@ -172,79 +217,138 @@ namespace Repositorio.Repository.Courses
 
         public async Task<ResponseDTO<List<RecoveryStudentDTO>>> GetRecoveryStudents(long evaluationId)
         {
-            var recovery = await bbdd.DivisionExams.AsNoTracking()
-                .FirstOrDefaultAsync(item => item.Id == evaluationId && item.state
-                    && item.Type == EnumExamTypes.Recuperatorio && item.RecoveredEvaluationId.HasValue);
-            if (recovery == null)
-                return Error<List<RecoveryStudentDTO>>(HttpStatusCode.NotFound, "No se encontró el recuperatorio o su instancia original.");
-
-            var originalGrades = await bbdd.Grades.AsNoTracking()
-                .Where(grade => grade.DivisionExamId == recovery.RecoveredEvaluationId && grade.state)
-                .ToListAsync();
-            var selectedIds = await bbdd.DivisionExamRecoveryStudents.AsNoTracking()
-                .Where(item => item.DivisionExamId == recovery.Id)
-                .Select(item => item.FileDivisionId)
-                .ToListAsync();
-            var enrollments = await bbdd.FileDivisions.AsNoTracking()
-                .Where(fileDivision => fileDivision.DivisionId == recovery.DivisionId
-                    && fileDivision.state
-                    && fileDivision.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado)
-                .OrderBy(fileDivision => fileDivision.FileCurriculum.File.Code)
-                .Select(fileDivision => new RecoveryStudentDTO
-                {
-                    FileDivisionId = fileDivision.Id,
-                    FileCode = fileDivision.FileCurriculum.File.Code,
-                    StudentName = fileDivision.FileCurriculum.File.Student.Lastname + ", " + fileDivision.FileCurriculum.File.Student.Firstname
-                })
-                .ToListAsync();
-
-            var rows = enrollments.Select(enrollment =>
+            try
             {
-                var originalGrade = originalGrades.FirstOrDefault(grade => grade.FileDivisionId == enrollment.FileDivisionId);
-                enrollment.OriginalGrade = originalGrade?.GradeNumber;
-                enrollment.Selected = selectedIds.Contains(enrollment.FileDivisionId);
-                return enrollment;
-            }).ToList();
+                var recovery = await bbdd.DivisionExams.AsNoTracking()
+                    .FirstOrDefaultAsync(item => item.Id == evaluationId && item.state
+                        && item.Type == EnumExamTypes.Recuperatorio && item.RecoveredEvaluationId.HasValue);
+                if (recovery == null)
+                    throw new Exception("BusinessRule_000");
 
-            return Ok(rows, "Estudiantes disponibles para el recuperatorio.");
+                var originalGrades = await bbdd.Grades.AsNoTracking()
+                    .Where(grade => grade.DivisionExamId == recovery.RecoveredEvaluationId && grade.state)
+                    .ToListAsync();
+                var selectedIds = await bbdd.DivisionExamRecoveryStudents.AsNoTracking()
+                    .Where(item => item.DivisionExamId == recovery.Id)
+                    .Select(item => item.FileDivisionId)
+                    .ToListAsync();
+                var enrollments = await bbdd.FileDivisions.AsNoTracking()
+                    .Where(fileDivision => fileDivision.DivisionId == recovery.DivisionId
+                        && fileDivision.state
+                        && fileDivision.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado)
+                    .OrderBy(fileDivision => fileDivision.FileCurriculum.File.Code)
+                    .Select(fileDivision => new RecoveryStudentDTO
+                    {
+                        FileDivisionId = fileDivision.Id,
+                        FileCode = fileDivision.FileCurriculum.File.Code,
+                        StudentName = fileDivision.FileCurriculum.File.Student.Lastname + ", " + fileDivision.FileCurriculum.File.Student.Firstname
+                    })
+                    .ToListAsync();
+
+                var rows = enrollments.Select(enrollment =>
+                {
+                    var originalGrade = originalGrades.FirstOrDefault(grade => grade.FileDivisionId == enrollment.FileDivisionId);
+                    enrollment.OriginalGrade = originalGrade?.GradeNumber;
+                    enrollment.Selected = selectedIds.Contains(enrollment.FileDivisionId);
+                    return enrollment;
+                }).ToList();
+
+                return Ok(rows, "Estudiantes disponibles para el recuperatorio.");
+
+            }
+            catch (Exception ex)
+            {
+
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<List<RecoveryStudentDTO>>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró el recuperatorio o su instancia original.",
+                        Object = null
+                    };
+
+                return new ResponseDTO<List<RecoveryStudentDTO>>
+                {
+                    StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                    Message = "Ocurrió un error al completar la operación.",
+                    Object = null
+                };
+            }
         }
 
         public async Task<ResponseDTO<string>> SaveRecoveryStudents(long evaluationId, List<long> fileDivisionIds)
         {
-            if (fileDivisionIds == null || fileDivisionIds.Distinct().Count() != fileDivisionIds.Count)
-                return Error<string>(HttpStatusCode.BadRequest, "La selección de estudiantes no es válida.");
-
-            var recovery = await bbdd.DivisionExams.FirstOrDefaultAsync(item => item.Id == evaluationId && item.state
-                && item.Type == EnumExamTypes.Recuperatorio && item.RecoveredEvaluationId.HasValue);
-            if (recovery == null)
-                return Error<string>(HttpStatusCode.NotFound, "No se encontró el recuperatorio o su instancia original.");
-
-            var enrollments = await bbdd.FileDivisions
-                .Where(fileDivision => fileDivision.DivisionId == recovery.DivisionId
-                    && fileDivision.state
-                    && fileDivision.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado)
-                .Select(fileDivision => fileDivision.Id)
-                .ToListAsync();
-            if (fileDivisionIds.Any(id => !enrollments.Contains(id)))
-                return Error<string>(HttpStatusCode.BadRequest, "La selección incluye estudiantes que no están inscriptos en el cursado.");
-
-            var current = await bbdd.DivisionExamRecoveryStudents
-                .Where(item => item.DivisionExamId == recovery.Id)
-                .ToListAsync();
-            var desiredIds = fileDivisionIds.ToHashSet();
-            var currentIds = current.Select(item => item.FileDivisionId).ToHashSet();
-            await using var transaction = await bbdd.Database.BeginTransactionAsync();
-            bbdd.DivisionExamRecoveryStudents.RemoveRange(current.Where(item => !desiredIds.Contains(item.FileDivisionId)));
-            bbdd.DivisionExamRecoveryStudents.AddRange(fileDivisionIds
-                .Where(id => !currentIds.Contains(id))
-                .Select(id => new DivisionExamRecoveryStudent
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
+            try
             {
-                DivisionExamId = recovery.Id,
-                FileDivisionId = id
-            }));
-            await bbdd.SaveChangesAsync();
-            await transaction.CommitAsync();
-            return Ok("Selección guardada.", "Estudiantes del recuperatorio guardados.");
+                if (fileDivisionIds == null || fileDivisionIds.Distinct().Count() != fileDivisionIds.Count)
+                    throw new Exception("BusinessRule_000");
+
+                var recovery = await bbdd.DivisionExams.FirstOrDefaultAsync(item => item.Id == evaluationId && item.state
+                    && item.Type == EnumExamTypes.Recuperatorio && item.RecoveredEvaluationId.HasValue);
+                if (recovery == null)
+                    throw new Exception("BusinessRule_001");
+
+                var enrollments = await bbdd.FileDivisions
+                    .Where(fileDivision => fileDivision.DivisionId == recovery.DivisionId
+                        && fileDivision.state
+                        && fileDivision.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado)
+                    .Select(fileDivision => fileDivision.Id)
+                    .ToListAsync();
+                if (fileDivisionIds.Any(id => !enrollments.Contains(id)))
+                    throw new Exception("BusinessRule_002");
+
+                var current = await bbdd.DivisionExamRecoveryStudents
+                    .Where(item => item.DivisionExamId == recovery.Id)
+                    .ToListAsync();
+                var desiredIds = fileDivisionIds.ToHashSet();
+                var currentIds = current.Select(item => item.FileDivisionId).ToHashSet();
+                bbdd.DivisionExamRecoveryStudents.RemoveRange(current.Where(item => !desiredIds.Contains(item.FileDivisionId)));
+                bbdd.DivisionExamRecoveryStudents.AddRange(fileDivisionIds
+                    .Where(id => !currentIds.Contains(id))
+                    .Select(id => new DivisionExamRecoveryStudent
+                    {
+                        DivisionExamId = recovery.Id,
+                        FileDivisionId = id
+                    }));
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
+                return Ok("Selección guardada.", "Estudiantes del recuperatorio guardados.");
+
+            }
+            catch (Exception ex)
+            {
+
+                await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "La selección de estudiantes no es válida.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_001")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró el recuperatorio o su instancia original.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_002")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "La selección incluye estudiantes que no están inscriptos en el cursado.",
+                        Object = null
+                    };
+
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                    Message = "Ocurrió un error al completar la operación.",
+                    Object = null
+                };
+            }
         }
 
         private static ResponseDTO<T> Ok<T>(T value, string message) => new()
@@ -252,13 +356,6 @@ namespace Repositorio.Repository.Courses
             StatusCode = HttpStatusCode.OK,
             Message = message,
             Object = value
-        };
-
-        private static ResponseDTO<T> Error<T>(HttpStatusCode status, string message) => new()
-        {
-            StatusCode = status,
-            Message = message,
-            Object = default!
         };
 
     }

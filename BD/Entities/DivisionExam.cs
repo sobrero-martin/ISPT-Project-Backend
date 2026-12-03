@@ -1,10 +1,10 @@
-﻿using DTO.ENUM;
+using DTO.ENUM;
 using BD.Entities;
 using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace BD.Entidades
+namespace BD.Entities
 {
     public class DivisionExam : BaseEntity
     {

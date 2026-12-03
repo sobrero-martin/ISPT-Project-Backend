@@ -1,4 +1,4 @@
-using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.PersonDTO;
 using DTO.DTOs.StudentsDTO;
@@ -71,7 +71,7 @@ public class StudentController : ControllerBase
 
     [HttpPost]
     [Authorize(Roles = "Directivo,Preceptor")]
-    public async Task<IActionResult> CreateStudent(PersonDTO personDTO)
+    public async Task<IActionResult> CreateStudent(PersonPostDTO personDTO)
     {
         var res = await studentRepository.AddPerson(personDTO);
         return StatusCode((int)res.StatusCode, res);
@@ -88,7 +88,7 @@ public class StudentController : ControllerBase
 
     [HttpPut]
     [Authorize(Roles = "Directivo,Preceptor")]
-    public async Task<IActionResult> UpdateStudent(PersonDTO personDTO)
+    public async Task<IActionResult> UpdateStudent(PersonPostDTO personDTO)
     {
         var res = await studentRepository.EditPerson(personDTO);
         return StatusCode((int)res.StatusCode, res);
@@ -96,7 +96,7 @@ public class StudentController : ControllerBase
 
     [HttpPut("contact")]
     [Authorize(Roles = "Directivo,Preceptor")]
-    public async Task<IActionResult> UpdateContact(ContactDTO contactDTO)
+    public async Task<IActionResult> UpdateContact(ContactPostDTO contactDTO)
     {
         var res = await studentRepository.EditContact(contactDTO);
         return StatusCode((int)res.StatusCode, res);
@@ -104,7 +104,7 @@ public class StudentController : ControllerBase
 
     [HttpPut("observation")]
     [Authorize(Roles = "Directivo,Preceptor")]
-    public async Task<IActionResult> UpdateObservation(ObservationDTO observationDTO)
+    public async Task<IActionResult> UpdateObservation(ObservationPostDTO observationDTO)
     {
         var res = await studentRepository.EditObservation(observationDTO);
         return StatusCode((int)res.StatusCode, res);
@@ -157,22 +157,22 @@ public class StudentController : ControllerBase
     {
         if (file == null || file.Length == 0)
         {
-            return BadRequest(new ResponseDTO<int>
+            return BadRequest(new ResponseDTO<int?>
             {
                 StatusCode = HttpStatusCode.BadRequest,
                 Message = "Por favor, seleccione un archivo válido.",
-                Object = 0
+                Object = null
             });
         }
 
         var extension = Path.GetExtension(file.FileName).ToLower();
         if (extension != ".xlsx" && extension != ".xls")
         {
-            return BadRequest(new ResponseDTO<int>
+            return BadRequest(new ResponseDTO<int?>
             {
                 StatusCode = HttpStatusCode.BadRequest,
                 Message = "Formato no soportado. El archivo debe ser .xlsx o .xls",
-                Object = 0
+                Object = null
             });
         }
 

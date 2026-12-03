@@ -1,4 +1,4 @@
-﻿using DTO.DTOs.SchoolYearDTO;
+using DTO.DTOs.SchoolYearDTO;
 using DTO.DTOs.DTO_Response;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

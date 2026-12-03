@@ -29,7 +29,7 @@ public class PositionRepository : PersonRepository, IPositionRepository
         this.userManager = userManager;
     }
 
-    public async Task<ResponseDTO<List<PositionDTO>>> GetAllPersonal()
+    public async Task<ResponseDTO<List<PositionReadDTO>>> GetAllPersonal()
     {
         try
         {
@@ -54,7 +54,7 @@ public class PositionRepository : PersonRepository, IPositionRepository
                 .Where(p => peopleId.Contains(p.UserId))
                 .ToListAsync();
 
-            var resultList = people.Select(p => new PositionDTO()
+            var resultList = people.Select(p => new PositionReadDTO()
             {
                 Id = p.Id,
                 DocumentNumber = p.DocumentNumber,
@@ -63,7 +63,7 @@ public class PositionRepository : PersonRepository, IPositionRepository
                 RoleName = userRoleMapping!.GetValueOrDefault(p.UserId, "")
             }).ToList();
 
-            return new ResponseDTO<List<PositionDTO>>()
+            return new ResponseDTO<List<PositionReadDTO>>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Listado de personas con cargo obtenido con éxito!",
@@ -73,16 +73,16 @@ public class PositionRepository : PersonRepository, IPositionRepository
         catch (Exception e)
         {
             Console.WriteLine("Error al intentar obtener el listado de personas con cargo: " + e.Message);
-            return new ResponseDTO<List<PositionDTO>>()
+            return new ResponseDTO<List<PositionReadDTO>>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar obtener el listado de personas con cargo!",
-                Object = null
+                Object = null,
             };
         }
     }
 
-    public async Task<ResponseDTO<PersonDTO>> GetPositionById(long id)
+    public async Task<ResponseDTO<PersonReadDTO>> GetPositionById(long id)
     {
         try
         {
@@ -105,11 +105,11 @@ public class PositionRepository : PersonRepository, IPositionRepository
                 roleName = string.Join(", ", matchedRoles);
             }
 
-            return new ResponseDTO<PersonDTO>()
+            return new ResponseDTO<PersonReadDTO>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Operación éxitosa!",
-                Object = new PersonDTO()
+                Object = new PersonReadDTO()
                 {
                     Firstname = p.Firstname,
                     Lastname = p.Lastname,
@@ -125,7 +125,7 @@ public class PositionRepository : PersonRepository, IPositionRepository
                         Department = p.Location.Department,
                         Province = p.Location.Province,
                     },
-                    ContactDTO = new ContactDTO()
+                    ContactDTO = new ContactReadDTO()
                     {
                         ContactNameEmergency = p.Contact.ContactNameEmergency,
                         EmergencyNumber = p.Contact.EmergencyNumber,
@@ -141,11 +141,11 @@ public class PositionRepository : PersonRepository, IPositionRepository
         catch (Exception e)
         {
             Console.WriteLine("Error al intentar obtener una persona con cargo: " + e.Message);
-            return new ResponseDTO<PersonDTO>()
+            return new ResponseDTO<PersonReadDTO>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar obtener a la persona con cargo!",
-                Object = null
+                Object = null,
             };
         }
     }
@@ -155,15 +155,15 @@ public class PositionRepository : PersonRepository, IPositionRepository
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
         {
-            var p = await bbdd.People.AsNoTracking() .FirstOrDefaultAsync(p => p.Id == id);
+            var p = await bbdd.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             if (p == null) throw new Exception("No hay una persona con cargo con ese ID.");
-            
+
             var user = await userManager.FindByIdAsync(p.UserId);
             if (user == null) throw new Exception("El usuario de Identity asociado no existe.");
-            
+
             var userRoles = await userManager.GetRolesAsync(user);
             var rolesToRemove = userRoles.Where(r => roles.Contains(r)).ToList();
-            
+
             if (rolesToRemove.Any())
             {
                 var result = await userManager.RemoveFromRolesAsync(user, rolesToRemove);
@@ -173,7 +173,7 @@ public class PositionRepository : PersonRepository, IPositionRepository
                     throw new Exception($"No se pudieron quitar los roles. Errores: {errors}");
                 }
             }
-            
+
             await transaction.CommitAsync();
             return new ResponseDTO<string>()
             {
@@ -191,7 +191,7 @@ public class PositionRepository : PersonRepository, IPositionRepository
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar remover a la persona con cargo!",
-                Object = null
+                Object = null,
             };
         }
     }

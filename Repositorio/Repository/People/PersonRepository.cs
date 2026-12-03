@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using System.Net;
 using BD;
-using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.PersonDTO;
 using Microsoft.AspNetCore.Identity;
@@ -65,7 +65,7 @@ public class PersonRepository : IPersonRepository
         this.emailService = emailService;
     }
 
-    public async Task<ResponseDTO<PersonDTO>> GetPerson(long id)
+    public async Task<ResponseDTO<PersonReadDTO>> GetPerson(long id)
     {
         try
         {
@@ -76,11 +76,11 @@ public class PersonRepository : IPersonRepository
 
             if (p == null) throw new Exception($"No hay un {singularTypeName} con ese ID.");
 
-            return new ResponseDTO<PersonDTO>()
+            return new ResponseDTO<PersonReadDTO>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Operación éxitosa!",
-                Object = new PersonDTO()
+                Object = new PersonReadDTO()
                 {
                     Firstname = p.Firstname,
                     Lastname = p.Lastname,
@@ -96,7 +96,7 @@ public class PersonRepository : IPersonRepository
                         Department = p.Location.Department,
                         Province = p.Location.Province,
                     },
-                    ContactDTO = new ContactDTO()
+                    ContactDTO = new ContactReadDTO()
                     {
                         ContactNameEmergency = p.Contact.ContactNameEmergency,
                         EmergencyNumber = p.Contact.EmergencyNumber,
@@ -111,7 +111,7 @@ public class PersonRepository : IPersonRepository
         catch (Exception e)
         {
             Console.WriteLine($"Error al intentar obtener un {singularTypeName}: " + e.Message);
-            return new ResponseDTO<PersonDTO>()
+            return new ResponseDTO<PersonReadDTO>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = $"¡Hubo un error al intentar obtener al {singularTypeName}!",
@@ -120,7 +120,7 @@ public class PersonRepository : IPersonRepository
         }
     }
 
-    public async Task<ResponseDTO<ContactDTO>> GetContactByPersonId(long id)
+    public async Task<ResponseDTO<ContactReadDTO>> GetContactByPersonId(long id)
     {
         try
         {
@@ -129,11 +129,11 @@ public class PersonRepository : IPersonRepository
 
             if (c == null) throw new Exception($"No hay un {singularTypeName} con ese ID.");
 
-            return new ResponseDTO<ContactDTO>()
+            return new ResponseDTO<ContactReadDTO>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Operación éxitosa!",
-                Object = new ContactDTO()
+                Object = new ContactReadDTO()
                 {
                     ContactId = c.Id,
                     ContactNameEmergency = c.ContactNameEmergency,
@@ -146,7 +146,7 @@ public class PersonRepository : IPersonRepository
         catch (Exception e)
         {
             Console.WriteLine($"Error al intentar obtener el contacto de {singularTypeName}: " + e.Message);
-            return new ResponseDTO<ContactDTO>()
+            return new ResponseDTO<ContactReadDTO>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = $"¡Hubo un error al intentar obtener el contacto del {singularTypeName}!",
@@ -155,7 +155,7 @@ public class PersonRepository : IPersonRepository
         }
     }
 
-    public async Task<ResponseDTO<ObservationDTO>> GetObservationByPersonId(long id)
+    public async Task<ResponseDTO<ObservationReadDTO>> GetObservationByPersonId(long id)
     {
         try
         {
@@ -164,11 +164,11 @@ public class PersonRepository : IPersonRepository
 
             if (p == null) throw new Exception($"No hay un {singularTypeName} con ese ID.");
 
-            return new ResponseDTO<ObservationDTO>()
+            return new ResponseDTO<ObservationReadDTO>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Operación éxitosa!",
-                Object = new ObservationDTO()
+                Object = new ObservationReadDTO()
                 {
                     PersonId = p.Id,
                     Observation = p.Observations
@@ -178,7 +178,7 @@ public class PersonRepository : IPersonRepository
         catch (Exception e)
         {
             Console.WriteLine($"Error al intentar obtener la observación de {singularTypeName}: " + e.Message);
-            return new ResponseDTO<ObservationDTO>()
+            return new ResponseDTO<ObservationReadDTO>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = $"¡Hubo un error al intentar obtener la observación del {singularTypeName}!",
@@ -187,7 +187,7 @@ public class PersonRepository : IPersonRepository
         }
     }
 
-    public async Task<ResponseDTO<string>> AddPerson(PersonDTO personDTO)
+    public async Task<ResponseDTO<string>> AddPerson(PersonPostDTO personDTO)
     {
         personDTO.CUIL = NormalizeCuil(personDTO.CUIL);
         using var transaction = await bbdd.Database.BeginTransactionAsync();
@@ -262,7 +262,7 @@ public class PersonRepository : IPersonRepository
 
             await bbdd.SaveChangesAsync();
             await transaction.CommitAsync();
-            
+
             if (string.IsNullOrEmpty(personDTO.ContactDTO?.Email))
                 return new ResponseDTO<string>()
                 {
@@ -270,7 +270,7 @@ public class PersonRepository : IPersonRepository
                     Message = "¡Operación éxitosa!",
                     Object = $"¡{singularTypeNameFirstLetterUpper} creado con éxito!"
                 };
-            
+
             try
             {
                 await emailService.SendEmailAsync(
@@ -337,12 +337,7 @@ public class PersonRepository : IPersonRepository
         {
             var user = await userManager.FindByNameAsync(personWithCUIL.CUIL);
             if (user == null)
-                return new ResponseDTO<string>()
-                {
-                    StatusCode = HttpStatusCode.NotFound,
-                    Message = "¡No existe una persona con ese CUIL en el sistema",
-                    Object = null
-                };
+                throw new Exception("BusinessRule_000");
 
             if (string.IsNullOrEmpty(personWithCUIL.RoleName))
             {
@@ -353,13 +348,13 @@ public class PersonRepository : IPersonRepository
             {
                 var currentRoles = await userManager.GetRolesAsync(user);
                 var rolesToRemove = currentRoles.Intersect(roleNames).ToList();
-                
+
                 if (rolesToRemove.Any())
                 {
-                     var removeResult = await userManager.RemoveFromRolesAsync(user, rolesToRemove);
-                     if (!removeResult.Succeeded) throw new Exception("Error al borrar los roles del usuario.");
+                    var removeResult = await userManager.RemoveFromRolesAsync(user, rolesToRemove);
+                    if (!removeResult.Succeeded) throw new Exception("Error al borrar los roles del usuario.");
                 }
-                
+
                 var addResult = await userManager.AddToRoleAsync(user, personWithCUIL.RoleName);
                 if (!addResult.Succeeded) throw new Exception($"Error al asignar el nuevo rol: {personWithCUIL.RoleName}");
             }
@@ -378,7 +373,16 @@ public class PersonRepository : IPersonRepository
         }
         catch (Exception e)
         {
+
             await transaction.RollbackAsync();
+            if (e.Message == "BusinessRule_000")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "¡No existe una persona con ese CUIL en el sistema",
+                    Object = null
+                };
+
             Console.WriteLine("Error al intentar asignarle un nuevo rol a la persona: " + e.Message);
 
             return new ResponseDTO<string>()
@@ -392,7 +396,7 @@ public class PersonRepository : IPersonRepository
         }
     }
 
-    public async Task<ResponseDTO<string>> EditPerson(PersonDTO personDTO)
+    public async Task<ResponseDTO<string>> EditPerson(PersonPostDTO personDTO)
     {
         personDTO.CUIL = NormalizeCuil(personDTO.CUIL);
         using var transaction = await bbdd.Database.BeginTransactionAsync();
@@ -514,7 +518,7 @@ public class PersonRepository : IPersonRepository
         }
     }
 
-    public async Task<ResponseDTO<string>> EditContact(ContactDTO contactDTO)
+    public async Task<ResponseDTO<string>> EditContact(ContactPostDTO contactDTO)
     {
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
@@ -562,7 +566,7 @@ public class PersonRepository : IPersonRepository
         }
     }
 
-    public async Task<ResponseDTO<string>> EditObservation(ObservationDTO observationDTO)
+    public async Task<ResponseDTO<string>> EditObservation(ObservationPostDTO observationDTO)
     {
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try

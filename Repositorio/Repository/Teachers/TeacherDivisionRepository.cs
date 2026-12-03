@@ -1,6 +1,6 @@
 using System.Net;
 using BD;
-using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.TeachersDTO;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +9,7 @@ namespace Repositorio.Repository;
 
 public class TeacherDivisionRepository : ITeacherDivisionRepository
 {
-    
+
     private readonly AppDbContext bbdd;
 
     public TeacherDivisionRepository(AppDbContext bbdd)
@@ -17,13 +17,13 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
         this.bbdd = bbdd;
     }
 
-    public async Task<ResponseDTO<List<TeacherDivisionDTO>>> GetAllTeachersByDivisionId(long divisionId)
+    public async Task<ResponseDTO<List<TeacherDivisionReadDTO>>> GetAllTeachersByDivisionId(long divisionId)
     {
         try
         {
             var list = await bbdd.TeacherDivisions.Where(t => t.DivisionId == divisionId)
                 .Include(td => td.Teacher)
-                .Select(td => new TeacherDivisionDTO()
+                .Select(td => new TeacherDivisionReadDTO()
                 {
                     Id = td.Id,
                     DNI = td.Teacher.DocumentNumber,
@@ -33,7 +33,7 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
                     EndDate = td.EndDate,
                 }).ToListAsync();
 
-            return new ResponseDTO<List<TeacherDivisionDTO>>()
+            return new ResponseDTO<List<TeacherDivisionReadDTO>>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Operación éxitosa!",
@@ -43,28 +43,28 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
         catch (Exception e)
         {
             Console.WriteLine("Error al intentar cargar los docentes de la división: " + e.Message);
-            
-            return new ResponseDTO<List<TeacherDivisionDTO>>()
+
+            return new ResponseDTO<List<TeacherDivisionReadDTO>>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar cargar los docentes de la división!",
-                Object = null
+                Object = null,
             };
         }
     }
 
-    public async Task<ResponseDTO<TeacherDivisionPostDTO>> GetTeacherDivision(long teacherDivisionId)
+    public async Task<ResponseDTO<TeacherDivisionDetailReadDTO>> GetTeacherDivision(long teacherDivisionId)
     {
         try
         {
             var teacherDivision = await bbdd.TeacherDivisions.FirstOrDefaultAsync(t => t.Id == teacherDivisionId);
-            if(teacherDivision == null) throw new Exception("TeacherDivisionNotFound");
+            if (teacherDivision == null) throw new Exception("TeacherDivisionNotFound");
 
-            return new ResponseDTO<TeacherDivisionPostDTO>()
+            return new ResponseDTO<TeacherDivisionDetailReadDTO>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Operación éxitosa!",
-                Object = new TeacherDivisionPostDTO()
+                Object = new TeacherDivisionDetailReadDTO()
                 {
                     Id = teacherDivision.Id,
                     TeacherId = teacherDivision.TeacherId,
@@ -79,25 +79,25 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
         catch (Exception e)
         {
             Console.WriteLine("Error al intentar asignar al docente en la división: " + e.Message);
-            
+
             if (e.Message == "TeacherDivisionNotFound")
-                return new ResponseDTO<TeacherDivisionPostDTO>()
+                return new ResponseDTO<TeacherDivisionDetailReadDTO>()
                 {
                     StatusCode = HttpStatusCode.NotFound,
                     Message = "¡El docente asignado a una división que se desea leer no existe!",
-                    Object = null
+                    Object = null,
                 };
-            
-            return new ResponseDTO<TeacherDivisionPostDTO>()
+
+            return new ResponseDTO<TeacherDivisionDetailReadDTO>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar asignar al docente en la división!",
-                Object = null
+                Object = null,
             };
         }
     }
 
-    public async Task<ResponseDTO<TeacherDivisionObservationDTO>> GetObservationByTeacherDivisionId(long id)
+    public async Task<ResponseDTO<TeacherDivisionObservationReadDTO>> GetObservationByTeacherDivisionId(long id)
     {
         try
         {
@@ -106,13 +106,13 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
 
             if (td == null) throw new Exception($"No hay un docente asignado con ese ID.");
 
-            return new ResponseDTO<TeacherDivisionObservationDTO>()
+            return new ResponseDTO<TeacherDivisionObservationReadDTO>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Operación éxitosa!",
-                Object = new TeacherDivisionObservationDTO()
+                Object = new TeacherDivisionObservationReadDTO()
                 {
-                    TeacherDivisionId= td.Id,
+                    TeacherDivisionId = td.Id,
                     Observation = td.Observations
                 }
             };
@@ -120,11 +120,11 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
         catch (Exception e)
         {
             Console.WriteLine($"Error al intentar obtener la observación de un docente asignado: " + e.Message);
-            return new ResponseDTO<TeacherDivisionObservationDTO>()
+            return new ResponseDTO<TeacherDivisionObservationReadDTO>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = $"¡Hubo un error al intentar obtener la observación del docente asignado!",
-                Object = null
+                Object = null,
             };
         }
     }
@@ -136,8 +136,8 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
         {
             var teacher = await bbdd.People.FirstOrDefaultAsync(t => t.Id == teacherDivisionPostDTO.TeacherId);
             var division = await bbdd.DivisionTemplates.FirstOrDefaultAsync(t => t.Id == teacherDivisionPostDTO.DivisionId);
-            
-            if(teacher == null || division == null) throw new Exception("DivisionOrTeacherNotFound");
+
+            if (teacher == null || division == null) throw new Exception("DivisionOrTeacherNotFound");
 
             bbdd.TeacherDivisions.Add(new TeacherDivision()
             {
@@ -169,14 +169,14 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
                 {
                     StatusCode = HttpStatusCode.NotFound,
                     Message = "¡El docente o división que está intentando asignar no existe!",
-                    Object = null
+                    Object = null,
                 };
-            
+
             return new ResponseDTO<string>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar asignar al docente en la división!",
-                Object = null
+                Object = null,
             };
         }
     }
@@ -187,20 +187,20 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
         try
         {
             var teacherDivision = await bbdd.TeacherDivisions.FirstOrDefaultAsync(t => t.Id == teacherDivisionPutDTO.Id);
-            if(teacherDivision == null) throw new Exception("TeacherDivisionNotFound");
+            if (teacherDivision == null) throw new Exception("TeacherDivisionNotFound");
 
             if (teacherDivision.TeacherId != teacherDivisionPutDTO.TeacherId)
             {
                 var teacher = await bbdd.People.FirstOrDefaultAsync(t => t.Id == teacherDivisionPutDTO.TeacherId);
-                if(teacher == null) throw new Exception("TeacherNotFound");
+                if (teacher == null) throw new Exception("TeacherNotFound");
                 teacherDivision.TeacherId = teacherDivisionPutDTO.TeacherId;
             }
-            
+
             teacherDivision.TeacherStatus = teacherDivisionPutDTO.TeacherStatus;
             teacherDivision.StartDate = teacherDivisionPutDTO.StartDate;
             teacherDivision.EndDate = teacherDivisionPutDTO.EndDate;
             teacherDivision.Observations = teacherDivisionPutDTO.Observations;
-            
+
             await bbdd.SaveChangesAsync();
             await transaction.CommitAsync();
 
@@ -215,33 +215,33 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
         {
             await transaction.RollbackAsync();
             Console.WriteLine("Error al intentar actualizar asignación del docente en la división: " + e.Message);
-            
+
             if (e.Message == "TeacherDivisionNotFound")
                 return new ResponseDTO<string>()
                 {
                     StatusCode = HttpStatusCode.NotFound,
                     Message = "¡El docente asignado a una división que desea actualizar no existe!",
-                    Object = null
+                    Object = null,
                 };
-            
+
             if (e.Message == "TeacherNotFound")
                 return new ResponseDTO<string>()
                 {
                     StatusCode = HttpStatusCode.NotFound,
                     Message = "¡El docente que está intentando asignar no existe!",
-                    Object = null
+                    Object = null,
                 };
-            
+
             return new ResponseDTO<string>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar actualizar la asignación del docente en la división!",
-                Object = null
+                Object = null,
             };
         }
     }
 
-    public async Task<ResponseDTO<string>> EditObservation(TeacherDivisionObservationDTO observationDTO)
+    public async Task<ResponseDTO<string>> EditObservation(TeacherDivisionObservationPostDTO observationDTO)
     {
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
@@ -272,7 +272,7 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar actualizar la observación!",
-                Object = null
+                Object = null,
             };
         }
     }

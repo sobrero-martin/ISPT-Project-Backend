@@ -17,7 +17,7 @@ public sealed class HttpAuditActor(IHttpContextAccessor httpContextAccessor) : I
             ?? user.FindFirstValue("sub");
 
         if (!Guid.TryParse(value, out var actorId))
-            throw new InvalidOperationException("El usuario autenticado no tiene un GUID válido para la trazabilidad.");
+            throw new InvalidOperationException("El usuario autenticado no tiene un GUID válido para registrar su trazabilidad en el sistema.");
 
         return actorId;
     }

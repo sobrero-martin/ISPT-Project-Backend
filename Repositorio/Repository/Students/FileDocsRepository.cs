@@ -1,6 +1,6 @@
 using System.Net;
 using BD;
-using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.Documentation;
 using DTO.DTOs.DTO_Response;
 using Microsoft.EntityFrameworkCore;
@@ -18,18 +18,18 @@ public class FileDocsRepository : IFileDocsRepository
     }
 
     // Devolver los años ordenados del mayor al menor
-    public async Task<ResponseDTO<FileDocumentation>> GetAllDocumentsByFileId(long fileId)
+    public async Task<ResponseDTO<FileDocumentationReadDTO>> GetAllDocumentsByFileId(long fileId)
     {
         try
         {
             var file = await bbdd.Files.FirstOrDefaultAsync(f => f.Id == fileId);
             if (file == null) throw new Exception("FileNotFound");
 
-            return new ResponseDTO<FileDocumentation>()
+            return new ResponseDTO<FileDocumentationReadDTO>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Operación éxitosa!",
-                Object = new FileDocumentation()
+                Object = new FileDocumentationReadDTO()
                 {
                     FileId = file.Id,
                     DNI = file.DNI,
@@ -37,7 +37,7 @@ public class FileDocsRepository : IFileDocsRepository
                     BirthdateDocument = file.BirthdateDocument,
                     Rows = await bbdd.Documentations.Where(d => d.FileId == file.Id && d.state == true)
                         .OrderByDescending(d => d.Date)
-                        .Select(d => new FileDocumentationRowPerYear()
+                        .Select(d => new FileDocumentationRowReadDTO()
                         {
                             Id = d.Id,
                             FileId = file.Id,
@@ -55,14 +55,14 @@ public class FileDocsRepository : IFileDocsRepository
             Console.WriteLine("Error al intentar obtener documentación del legajo: " + e.Message);
 
             if (e.Message == "FileNotFound")
-                return new ResponseDTO<FileDocumentation>()
+                return new ResponseDTO<FileDocumentationReadDTO>()
                 {
                     StatusCode = HttpStatusCode.NotFound,
                     Message = "¡No se encontró documentación para ese legajo, el mismo no existe!",
                     Object = null
                 };
 
-            return new ResponseDTO<FileDocumentation>()
+            return new ResponseDTO<FileDocumentationReadDTO>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar obtener la documentación del legajo!",
@@ -71,17 +71,17 @@ public class FileDocsRepository : IFileDocsRepository
         }
     }
 
-    public async Task<ResponseDTO<List<FileDocumentationRowPerYear>>> ReloadDocumentsDeliverableByYear(long fileId)
+    public async Task<ResponseDTO<List<FileDocumentationRowReadDTO>>> ReloadDocumentsDeliverableByYear(long fileId)
     {
         try
         {
-            return new ResponseDTO<List<FileDocumentationRowPerYear>>()
+            return new ResponseDTO<List<FileDocumentationRowReadDTO>>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Operación éxitosa!",
                 Object = await bbdd.Documentations.Where(d => d.FileId == fileId && d.state == true)
                     .OrderByDescending(d => d.Date)
-                    .Select(d => new FileDocumentationRowPerYear()
+                    .Select(d => new FileDocumentationRowReadDTO()
                     {
                         Id = d.Id,
                         FileId = fileId,
@@ -97,7 +97,7 @@ public class FileDocsRepository : IFileDocsRepository
         {
             Console.WriteLine("Error al intentar obtener documentación del legajo: " + e.Message);
 
-            return new ResponseDTO<List<FileDocumentationRowPerYear>>()
+            return new ResponseDTO<List<FileDocumentationRowReadDTO>>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar obtener la documentación anual del legajo!",
@@ -106,7 +106,7 @@ public class FileDocsRepository : IFileDocsRepository
         }
     }
 
-    public async Task<ResponseDTO<string>> ChangeDocumentsStatus(FileDocumentation documentation)
+    public async Task<ResponseDTO<string>> ChangeDocumentsStatus(FileDocumentationPostDTO documentation)
     {
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
@@ -122,11 +122,11 @@ public class FileDocsRepository : IFileDocsRepository
             if (documentation.Rows.Any())
             {
                 var rowIds = documentation.Rows.Select(r => r.Id).ToList();
-                
+
                 var existingDocs = await bbdd.Documentations
                     .Where(d => rowIds.Contains(d.Id) && d.FileId == documentation.FileId)
                     .ToDictionaryAsync(d => d.Id);
-                
+
                 foreach (var row in documentation.Rows)
                 {
                     if (existingDocs.TryGetValue(row.Id, out var entity))

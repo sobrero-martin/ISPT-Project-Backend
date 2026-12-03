@@ -1,11 +1,11 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json.Serialization;
 using DTO.ENUM;
 
-namespace BD.Entidades
+namespace BD.Entities
 {
     [Index(nameof(FileCurriculumId), nameof(DivisionId), IsUnique = true)]
     public class FileDivision : BaseEntity
@@ -23,7 +23,6 @@ namespace BD.Entidades
         public EnumStudentFileSubjectStatus StudentFileSubjectStatus { get; set; } 
         public DateTime? StudentSubjectDateExpiration { get; set; }
 
-        // Estado del seguimiento del estudiante en riesgo en este espacio curricular.
         public EnumStudentRiskFollowUpStatus StudentRiskFollowUpStatus { get; set; } = EnumStudentRiskFollowUpStatus.PorAvisar;
 
         public string? FileDivisionObservations { get; set; }

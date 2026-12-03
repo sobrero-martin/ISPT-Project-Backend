@@ -54,12 +54,7 @@ public class StudentCourses : IStudentCourses
                     sy.EndDate
                 }).Distinct().ToListAsync();
             if (careers.Count == 0)
-                return new ResponseDTO<List<CareerInscriptionDTO>>
-                {
-                    Message = "¡No hay fechas de inscripción disponibles por el momento!",
-                    Object = null,
-                    StatusCode = HttpStatusCode.Locked
-                };
+                throw new Exception("NotAvailable");
 
             return new ResponseDTO<List<CareerInscriptionDTO>>
             {
@@ -78,6 +73,15 @@ public class StudentCourses : IStudentCourses
         }
         catch (Exception e)
         {
+
+            if (e.Message == "NotAvailable")
+                return new ResponseDTO<List<CareerInscriptionDTO>>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "¡No hay fechas de inscripción disponibles por el momento!",
+                    Object = null
+                };
+
             Console.WriteLine($"Error al intentar obtener las carreras para inscripción: " + e.Message);
 
             return new ResponseDTO<List<CareerInscriptionDTO>>()
@@ -98,12 +102,7 @@ public class StudentCourses : IStudentCourses
                     fc.CurriculumId == curriculumId && fc.File.Status == EnumStudentStatus.Activo);
 
             if (activeFileCurriculum == null)
-                return new ResponseDTO<InscriptionFormDTO>
-                {
-                    Message = "No tenés un legajo activo habilitado para este plan de estudios.",
-                    Object = null,
-                    StatusCode = HttpStatusCode.Forbidden
-                };
+                throw new Exception("NotFound");
 
             var cicloActuales = await bbdd.SchoolYears
                 .Where(sy => sy.CurriculumId == curriculumId && sy.SchoolYearNumber == schoolYear).ToListAsync();
@@ -115,10 +114,11 @@ public class StudentCourses : IStudentCourses
                 .Where(fd => fd.FileCurriculumId == activeFileCurriculum.Id && fd.state)
                 .Select(fd => new
                 {
-                    SubjectId = fd.Division!.DivisionTemplate!.SubjectId,
+                    fd.Division!.DivisionTemplate!.SubjectId,
                     fd.FileDivisionAdmitedStatus
                 })
                 .ToListAsync();
+
             var requestStatusBySubject = subjectRequests
                 .GroupBy(request => request.SubjectId)
                 .ToDictionary(group => group.Key, group =>
@@ -128,7 +128,7 @@ public class StudentCourses : IStudentCourses
                             ? EnumInscriptionSubjectStudentStatus.Enrolled
                             : EnumInscriptionSubjectStudentStatus.RejectedRequest);
 
-            var espaciosCurriculares = await bbdd.Subjects.Where(s => s.CurriculumId == curriculumId && 
+            var espaciosCurriculares = await bbdd.Subjects.Where(s => s.CurriculumId == curriculumId &&
             cicloActuales.Select(c => c.YearNumber).Contains(s.Year)).ToListAsync();
 
             var subjectIds = espaciosCurriculares.Select(s => s.Id).ToList();
@@ -150,7 +150,7 @@ public class StudentCourses : IStudentCourses
                 .Select(fd => new
                 {
                     fd.Id,
-                    SubjectId = fd.Division!.DivisionTemplate!.SubjectId,
+                    fd.Division!.DivisionTemplate!.SubjectId,
                     fd.StudentFileSubjectStatus,
                     fd.StudentSubjectDateExpiration
                 })
@@ -205,7 +205,7 @@ public class StudentCourses : IStudentCourses
 
             var correlativesBySubject = correlatives.GroupBy(c => c.SubjectId)
                 .ToDictionary(group => group.Key, group => group
-                    .Select(c => (SubjectCorrelativeId: c.SubjectCorrelativeId, IsMandatory: c.IsMandatory, CorrelativeName: c.CorrelativeName))
+                    .Select(c => (c.SubjectCorrelativeId, c.IsMandatory, c.CorrelativeName))
                     .ToList());
 
             return new ResponseDTO<InscriptionFormDTO>
@@ -225,7 +225,6 @@ public class StudentCourses : IStudentCourses
                                 var isApproved = approvedSubjectIds.Contains(c.SubjectCorrelativeId);
                                 var isRegular = regularSubjectIds.Contains(c.SubjectCorrelativeId);
 
-                                // Una correlativa obligatoria exige aprobación; la regularidad solo alcanza para una no obligatoria.
                                 return c.IsMandatory ? !isApproved : !isApproved && !isRegular;
                             })
                             .Select(c => c.CorrelativeName)
@@ -262,6 +261,15 @@ public class StudentCourses : IStudentCourses
         }
         catch (Exception e)
         {
+
+            if (e.Message == "NotFound")
+                return new ResponseDTO<InscriptionFormDTO>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "No tenés un legajo activo habilitado para este plan de estudios.",
+                    Object = null
+                };
+
             Console.WriteLine($"Error al intentar obtener los espacios curriculares para inscripción: " + e.Message);
 
             return new ResponseDTO<InscriptionFormDTO>()
@@ -290,7 +298,7 @@ public class StudentCourses : IStudentCourses
                 StatusCode = HttpStatusCode.OK
             };
         }
-        catch (Exception e) 
+        catch (Exception e)
         {
             Console.WriteLine($"Error al intentar obtener los horarios del espacios curriculares para inscripción: " + e.Message);
 
@@ -305,18 +313,18 @@ public class StudentCourses : IStudentCourses
 
     public async Task<ResponseDTO<string>> Inscription(StudentInscriptionDTO inscription, long studentId)
     {
+        using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
         {
-            await using var transaction = await bbdd.Database.BeginTransactionAsync();
             if (inscription?.DivisionIds == null)
-                return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "La solicitud no contiene comisiones para inscribirse.", Object = null };
+                throw new Exception("NotComission");
 
             var divisionIds = inscription.DivisionIds.Distinct().ToList();
             if (divisionIds.Count == 0)
-                return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Seleccioná al menos una comisión para enviar la solicitud.", Object = null };
+                throw new Exception("AtLeastOneCommision");
 
             if (divisionIds.Count != inscription.DivisionIds.Count)
-                return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "La solicitud contiene comisiones repetidas.", Object = null };
+                throw new Exception("DuplicatedComissions");
 
             var divisions = await bbdd.Divisions
                 .AsNoTracking()
@@ -325,19 +333,19 @@ public class StudentCourses : IStudentCourses
                 {
                     d.Id,
                     d.SchoolYearId,
-                    CurriculumId = d.SchoolYear!.CurriculumId,
-                    SchoolYearNumber = d.SchoolYear.SchoolYearNumber,
+                    d.SchoolYear!.CurriculumId,
+                    d.SchoolYear.SchoolYearNumber,
                     d.SchoolYear.StartDate,
                     d.SchoolYear.EndDate,
-                    SubjectId = d.DivisionTemplate!.SubjectId
+                    d.DivisionTemplate!.SubjectId
                 })
                 .ToListAsync();
 
             if (divisions.Count != divisionIds.Count)
-                return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "Una o más comisiones seleccionadas ya no existen.", Object = null };
+                throw new Exception("NotFound");
 
             if (divisions.GroupBy(d => d.SubjectId).Any(group => group.Count() > 1))
-                return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Solo podés seleccionar una comisión por espacio curricular.", Object = null };
+                throw new Exception("OneComissionPerSubject");
 
             var curriculumIds = divisions.Select(d => d.CurriculumId).Distinct().ToList();
             var fileCurricula = await bbdd.FileCurriculum
@@ -354,42 +362,38 @@ public class StudentCourses : IStudentCourses
                 .Select(fd => fd.Division!.DivisionTemplate!.SubjectId)
                 .Distinct()
                 .ToListAsync();
+
             if (previousSubjectRequests.Count > 0)
-                return new ResponseDTO<string>
-                {
-                    StatusCode = HttpStatusCode.Conflict,
-                    Message = "Ya existe una solicitud activa o una decisión de preceptoría para uno de los espacios curriculares seleccionados.",
-                    Object = null
-                };
+                throw new Exception("ActiveRequest");
 
             var availableSubjectsBySchoolYear = new Dictionary<(long CurriculumId, int SchoolYearNumber), InscriptionFormDTO>();
             foreach (var division in divisions)
             {
                 if (division.StartDate.Date > DateTime.Today || DateTime.Today > division.EndDate.Date)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Locked, Message = "El período de inscripción para una de las comisiones seleccionadas está cerrado.", Object = null };
+                    throw new Exception("InscriptionClosed");
 
                 if (!fileCurricula.ContainsKey(division.CurriculumId))
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Forbidden, Message = "No tenés un legajo activo para una de las carreras seleccionadas.", Object = null };
+                    throw new Exception("FileUnavailable");
 
                 var key = (division.CurriculumId, division.SchoolYearNumber);
                 if (!availableSubjectsBySchoolYear.TryGetValue(key, out var form))
                 {
                     var formResponse = await GetAllSubjectsFromCareer(division.CurriculumId, division.SchoolYearNumber, studentId);
                     if (formResponse.StatusCode != HttpStatusCode.OK || formResponse.Object == null)
-                        return new ResponseDTO<string> { StatusCode = formResponse.StatusCode, Message = formResponse.Message, Object = null };
-                    form = formResponse.Object;
+                        throw new Exception("BadRequest");
+                    form = formResponse.Object as InscriptionFormDTO;
                     availableSubjectsBySchoolYear[key] = form;
                 }
 
                 var requestedSubject = form.Subjects.FirstOrDefault(subject => subject.Divisions.Any(option => option.DivisionId == division.Id));
                 if (requestedSubject == null || requestedSubject.IsAvailable != EnumInscriptionSubjectStudentStatus.Available)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Un espacio curricular seleccionado ya no cumple los requisitos de inscripción.", Object = null };
+                    throw new Exception("OneSelectedSubjectUnavailable");
             }
 
             foreach (var division in divisions)
             {
                 var fileCurriculum = fileCurricula[division.CurriculumId];
-                bbdd.FileDivisions.Add(new BD.Entidades.FileDivision
+                bbdd.FileDivisions.Add(new BD.Entities.FileDivision
                 {
                     FileCurriculumId = fileCurriculum.Id,
                     DivisionId = division.Id,
@@ -404,6 +408,79 @@ public class StudentCourses : IStudentCourses
         }
         catch (Exception e)
         {
+
+            await transaction.RollbackAsync();
+            if (e.Message == "NotComission")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "La solicitud no contiene comisiones para inscribirse.",
+                    Object = null
+                };
+            if (e.Message == "AtLeastOneCommision")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "Seleccioná al menos una comisión para enviar la solicitud.",
+                    Object = null
+                };
+            if (e.Message == "DuplicatedComissions")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "La solicitud contiene comisiones repetidas.",
+                    Object = null
+                };
+            if (e.Message == "NotFound")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "Una o más comisiones seleccionadas ya no existen.",
+                    Object = null
+                };
+            if (e.Message == "OneComissionPerSubject")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "Solo podés seleccionar una comisión por espacio curricular.",
+                    Object = null
+                };
+            if (e.Message == "ActiveRequest")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "Ya existe una solicitud activa o una decisión de preceptoría para uno de los espacios curriculares seleccionados.",
+                    Object = null
+                };
+            if (e.Message == "InscriptionClosed")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "El período de inscripción para una de las comisiones seleccionadas está cerrado.",
+                    Object = null
+                };
+            if (e.Message == "FileUnavailable")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "No tenés un legajo activo para una de las carreras seleccionadas.",
+                    Object = null
+                };
+            if (e.Message == "OneSelectedSubjectUnavailable")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "Un espacio curricular seleccionado ya no cumple los requisitos de inscripción.",
+                    Object = null
+                };
+            if (e.Message == "BadRequest")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "No se pudo validar el espacio curricular para la inscripción.",
+                    Object = null
+                };
+
             Console.WriteLine($"Error al enviar la solicitud de inscripción: {e}");
 
             return new ResponseDTO<string>()
@@ -415,22 +492,13 @@ public class StudentCourses : IStudentCourses
         }
     }
 
-
-
-
-
     public async Task<ResponseDTO<List<StudentSubjectDTO>>> GetCoursesByStudentId(long fileId)
     {
         try
         {
             var fileExists = await bbdd.Files.AsNoTracking().AnyAsync(file => file.Id == fileId && file.state);
             if (!fileExists)
-                return new ResponseDTO<List<StudentSubjectDTO>>
-                {
-                    StatusCode = HttpStatusCode.NotFound,
-                    Message = "No se encontró el legajo seleccionado.",
-                    Object = null
-                };
+                throw new Exception("BusinessRule_000");
 
             var enrollments = await bbdd.FileDivisions
                 .AsNoTracking()
@@ -506,6 +574,15 @@ public class StudentCourses : IStudentCourses
         }
         catch (Exception e)
         {
+
+            if (e.Message == "BusinessRule_000")
+                return new ResponseDTO<List<StudentSubjectDTO>>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "No se encontró el legajo seleccionado.",
+                    Object = null
+                };
+
             Console.WriteLine($"Error al obtener los espacios curriculares del legajo: {e}");
             return new ResponseDTO<List<StudentSubjectDTO>>
             {
@@ -518,54 +595,81 @@ public class StudentCourses : IStudentCourses
 
     public async Task<ResponseDTO<string>> ExtendRegularity(long fileDivisionId, DateTime newExpirationDate)
     {
-        var fileDivision = await bbdd.FileDivisions
-            .FirstOrDefaultAsync(item => item.Id == fileDivisionId && item.state);
-        if (fileDivision == null)
-            return new ResponseDTO<string>
-            {
-                StatusCode = HttpStatusCode.NotFound,
-                Message = "No se encontró el cursado del legajo.",
-                Object = null
-            };
-
-        var expiredRegularity = fileDivision.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Libre
-            && fileDivision.StudentSubjectDateExpiration.HasValue
-            && fileDivision.StudentSubjectDateExpiration.Value.Date < DateTime.Today;
-        if (fileDivision.StudentFileSubjectStatus is not (EnumStudentFileSubjectStatus.Regular or EnumStudentFileSubjectStatus.Promocional)
-            && !expiredRegularity)
-            return new ResponseDTO<string>
-            {
-                StatusCode = HttpStatusCode.Conflict,
-                Message = "Solo se puede extender un cursado Regular o Promocional, o una regularidad vencida.",
-                Object = null
-            };
-
-        if (!fileDivision.StudentSubjectDateExpiration.HasValue)
-            return new ResponseDTO<string>
-            {
-                StatusCode = HttpStatusCode.Conflict,
-                Message = "Este cursado no tiene una fecha de vencimiento de regularidad para extender.",
-                Object = null
-            };
-
-        if (newExpirationDate.Date <= DateTime.Today
-            || newExpirationDate.Date <= fileDivision.StudentSubjectDateExpiration.Value.Date)
-            return new ResponseDTO<string>
-            {
-                StatusCode = HttpStatusCode.BadRequest,
-                Message = "La nueva fecha debe ser posterior al vencimiento vigente y a la fecha de hoy.",
-                Object = null
-            };
-
-        fileDivision.StudentSubjectDateExpiration = newExpirationDate.Date;
-        if (expiredRegularity)
-            fileDivision.StudentFileSubjectStatus = EnumStudentFileSubjectStatus.Regular;
-        await bbdd.SaveChangesAsync();
-        return new ResponseDTO<string>
+        using var transaction = await bbdd.Database.BeginTransactionAsync();
+        try
         {
-            StatusCode = HttpStatusCode.OK,
-            Message = "Regularidad extendida con éxito.",
-            Object = "La nueva fecha de vencimiento se guardó correctamente."
-        };
+            var fileDivision = await bbdd.FileDivisions
+                .FirstOrDefaultAsync(item => item.Id == fileDivisionId && item.state);
+            if (fileDivision == null)
+                throw new Exception("BusinessRule_000");
+
+            var expiredRegularity = fileDivision.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Libre
+                && fileDivision.StudentSubjectDateExpiration.HasValue
+                && fileDivision.StudentSubjectDateExpiration.Value.Date < DateTime.Today;
+            if (fileDivision.StudentFileSubjectStatus is not (EnumStudentFileSubjectStatus.Regular or EnumStudentFileSubjectStatus.Promocional)
+                && !expiredRegularity)
+                throw new Exception("BusinessRule_001");
+
+            if (!fileDivision.StudentSubjectDateExpiration.HasValue)
+                throw new Exception("BusinessRule_002");
+
+            if (newExpirationDate.Date <= DateTime.Today
+                || newExpirationDate.Date <= fileDivision.StudentSubjectDateExpiration.Value.Date)
+                throw new Exception("BusinessRule_003");
+
+            fileDivision.StudentSubjectDateExpiration = newExpirationDate.Date;
+            if (expiredRegularity)
+                fileDivision.StudentFileSubjectStatus = EnumStudentFileSubjectStatus.Regular;
+            await bbdd.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.OK,
+                Message = "Regularidad extendida con éxito.",
+                Object = "La nueva fecha de vencimiento se guardó correctamente."
+            };
+
+        }
+        catch (Exception ex)
+        {
+
+            await transaction.RollbackAsync();
+            if (ex.Message == "BusinessRule_000")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "No se encontró el cursado del legajo.",
+                    Object = null
+                };
+            if (ex.Message == "BusinessRule_001")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "Solo se puede extender un cursado Regular o Promocional, o una regularidad vencida.",
+                    Object = null
+                };
+            if (ex.Message == "BusinessRule_002")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "Este cursado no tiene una fecha de vencimiento de regularidad para extender.",
+                    Object = null
+                };
+            if (ex.Message == "BusinessRule_003")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "La nueva fecha debe ser posterior al vencimiento vigente y a la fecha de hoy.",
+                    Object = null
+                };
+
+            return new ResponseDTO<string>
+            {
+                StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                Message = "Ocurrió un error al completar la operación.",
+                Object = null
+            };
+        }
+
     }
 }

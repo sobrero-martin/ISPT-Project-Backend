@@ -58,7 +58,7 @@ public class TeacherDivisionController : ControllerBase
     
     [HttpPut("observation")]
     [Authorize(Roles = "Directivo")]
-    public async Task<IActionResult> UpdateObservation(TeacherDivisionObservationDTO observationDTO)
+    public async Task<IActionResult> UpdateObservation(TeacherDivisionObservationPostDTO observationDTO)
     {
         var res = await teacherDivisionRepository.EditObservation(observationDTO);
         return StatusCode((int)res.StatusCode, res);

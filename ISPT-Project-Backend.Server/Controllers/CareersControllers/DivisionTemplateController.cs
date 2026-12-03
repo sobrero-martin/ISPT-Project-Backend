@@ -1,4 +1,4 @@
-﻿using DTO.DTOs.CareerDTO;
+using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -22,19 +22,17 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpGet("subject/{subjectId:long}")]
         [Authorize(Roles = "Directivo,Preceptor")]
-        public async Task<ActionResult<ResponseDTO<List<DivisionTemplateDTO>>>> GetBySubject(long subjectId)
+        public async Task<ActionResult<ResponseDTO<List<DivisionTemplateReadDTO>>>> GetBySubject(long subjectId)
         {
             var response = await divisionTemplateRepository.GetBySubject(subjectId);
-
             return StatusCode((int)response.StatusCode, response);
         }
 
         [HttpPost("subject/{subjectId:long}")]
         [Authorize(Roles = "Directivo")]
-        public async Task<ActionResult<ResponseDTO<DivisionTemplateDTO>>> Post(long subjectId)
+        public async Task<ActionResult<ResponseDTO<DivisionTemplateReadDTO>>> Post(long subjectId)
         {
             var response = await divisionTemplateRepository.Post(subjectId);
-
             return StatusCode((int)response.StatusCode, response);
         }
 

@@ -1,5 +1,5 @@
-﻿using BD;
-using BD.Entidades;
+using BD;
+using BD.Entities;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.SchoolYearDTO;
@@ -13,19 +13,19 @@ namespace Repositorio.Repository.SchoolYears
 {
     public class ScheduleRepository : IScheduleRepository
     {
-        private readonly AppDbContext context;
+        private readonly AppDbContext bbdd;
 
-        public ScheduleRepository(AppDbContext context)
+        public ScheduleRepository(AppDbContext bbdd)
         {
-            this.context = context;
+            this.bbdd = bbdd;
         }
 
         public async Task<ResponseDTO<List<ScheduleDTO>>> GetByDivisionId(long divisionId)
         {
             try
             {
-                var schedules = await context.Set<Schedule>()
-                    .Where(s => s.DivisionId== divisionId)
+                var schedules = await bbdd.Set<Schedule>()
+                    .Where(s => s.DivisionId == divisionId)
                     .Select(s => new ScheduleDTO
                     {
                         Id = s.Id,

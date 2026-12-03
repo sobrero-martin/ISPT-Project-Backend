@@ -19,7 +19,7 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpGet]
         [Authorize(Roles = "Directivo,Preceptor,Docente")]
-        public async Task<ActionResult<ResponseDTO<List<IEFIDTO>>>> GetFull()
+        public async Task<ActionResult<ResponseDTO<List<IEFIReadDTO>>>> GetFull()
         {
             var response = await iefiRepository.GetFull();
             return StatusCode((int)response.StatusCode, response);
@@ -27,7 +27,7 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpGet("{id:long}")]
         [Authorize(Roles = "Directivo,Preceptor,Docente")]
-        public async Task<ActionResult<ResponseDTO<IEFIPostDTO>>> GetIEFIById(long id)
+        public async Task<ActionResult<ResponseDTO<IEFIReadDTO>>> GetIEFIById(long id)
         {
             var response = await iefiRepository.GetIEFIById(id);
             return StatusCode((int)response.StatusCode, response);
@@ -66,7 +66,7 @@ namespace ISPT_Project_Backend.Server.Controllers
                 var personId = User.FindFirst("PersonId")?.Value;
                 if (!long.TryParse(personId, out var parsed)) return Unauthorized();
                 var studentResponse = await iefiRepository.GetStudents(divisionId, parsed);
-                studentResponse.Object = studentResponse.Object?.Where(x => x.Registered).ToList();
+                studentResponse.Object = (studentResponse.Object as IEnumerable<IEFIDivisionStudentDTO>)?.Where(x => x.Registered).ToList();
                 return StatusCode((int)studentResponse.StatusCode, studentResponse);
             }
             if (User.IsInRole("Docente"))
@@ -76,7 +76,7 @@ namespace ISPT_Project_Backend.Server.Controllers
                 return StatusCode((int)teacherResponse.StatusCode, teacherResponse);
             }
             var response = await iefiRepository.GetStudents(divisionId);
-            response.Object = response.Object?.Where(x => x.Registered).ToList();
+            response.Object = (response.Object as IEnumerable<IEFIDivisionStudentDTO>)?.Where(x => x.Registered).ToList();
             return StatusCode((int)response.StatusCode, response);
         }
 

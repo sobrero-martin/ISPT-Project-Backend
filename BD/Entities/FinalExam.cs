@@ -1,8 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace BD.Entidades
+namespace BD.Entities
 {
     public class FinalExam : BaseEntity
     {

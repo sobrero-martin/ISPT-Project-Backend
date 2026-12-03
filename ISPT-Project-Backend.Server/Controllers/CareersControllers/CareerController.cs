@@ -1,4 +1,4 @@
-﻿using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using Microsoft.AspNetCore.Authorization;
@@ -18,10 +18,9 @@ namespace ISPT_Project_Backend.Server.Controllers
             this.careerRepository = careerRepository;
         }
 
-
         [HttpGet]
         [Authorize(Roles = "Directivo,Preceptor")]
-        public async Task<ActionResult<ResponseDTO<List<CareerDTO>>>> GetFull()
+        public async Task<ActionResult<ResponseDTO<List<CareerReadDTO>>>> GetFull()
         {
             var response = await careerRepository.GetFull();
             return StatusCode((int)response.StatusCode, response);
@@ -29,10 +28,9 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpGet("{id:long}")]
         [Authorize(Roles = "Directivo,Preceptor")]
-        public async Task<ActionResult<ResponseDTO<CareerDTO>>> GetById(long id)
+        public async Task<ActionResult<ResponseDTO<CareerReadDTO>>> GetById(long id)
         {
             var response = await careerRepository.GetById(id);
-
             return StatusCode((int)response.StatusCode, response);
         }
 
@@ -41,7 +39,6 @@ namespace ISPT_Project_Backend.Server.Controllers
         public async Task<ActionResult<ResponseDTO<int>>> Post(CareerPostDTO careerPostDTO)
         {
             var response = await careerRepository.Post(careerPostDTO);
-
             return StatusCode((int)response.StatusCode, response);
         }
 

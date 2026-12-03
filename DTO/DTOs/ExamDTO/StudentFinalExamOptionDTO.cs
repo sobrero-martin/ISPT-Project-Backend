@@ -15,9 +15,3 @@ public class StudentFinalExamOptionDTO
     public string? RegistrationBlockMessage { get; set; }
     public List<StudentFinalExamTribunalDTO> Tribunal { get; set; } = [];
 }
-
-public class StudentFinalExamTribunalDTO
-{
-    public string Position { get; set; } = string.Empty;
-    public string FullName { get; set; } = string.Empty;
-}

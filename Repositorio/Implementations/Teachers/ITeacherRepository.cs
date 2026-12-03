@@ -5,5 +5,5 @@ namespace Repositorio.Repository;
 
 public interface ITeacherRepository : IPersonRepository
 {
-    public Task<ResponseDTO<List<TeacherDTO>>> GetAllTeachers();
+    public Task<ResponseDTO<List<TeacherReadDTO>>> GetAllTeachers();
 }

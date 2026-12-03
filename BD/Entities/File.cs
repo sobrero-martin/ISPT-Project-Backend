@@ -1,11 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json.Serialization;
 using DTO.ENUM;
 using Microsoft.EntityFrameworkCore;
 
-namespace BD.Entidades
+namespace BD.Entities
 {
     [Index(nameof(Code), IsUnique = true)]
     public class File : BaseEntity

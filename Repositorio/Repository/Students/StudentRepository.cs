@@ -1,5 +1,5 @@
 using BD;
-using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.ExamDTO;
 using DTO.DTOs.SchoolYearDTO;
@@ -13,7 +13,7 @@ using System.Net;
 using System.Text;
 using Repositorio.Implementations.Students;
 using Repositorio.Repository.Courses;
-using File = BD.Entidades.File;
+using File = BD.Entities.File;
 
 
 namespace Repositorio.Repository;
@@ -30,7 +30,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
         this.userManager = userManager;
     }
 
-    public async Task<ResponseDTO<List<StudentDTO>>> GetAllStudents()
+    public async Task<ResponseDTO<List<StudentReadDTO>>> GetAllStudents()
     {
         try
         {
@@ -40,7 +40,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
             var people = await bbdd.People
                 .AsNoTracking()
                 .Where(p => peopleId.Contains(p.UserId))
-                .Select(p => new StudentDTO()
+                .Select(p => new StudentReadDTO()
                 {
                     Id = p.Id,
                     Firstname = p.Firstname,
@@ -50,7 +50,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
                 })
                 .ToListAsync();
 
-            return new ResponseDTO<List<StudentDTO>>()
+            return new ResponseDTO<List<StudentReadDTO>>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Listado de estudiantes obtenido con éxito!",
@@ -60,7 +60,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
         catch (Exception e)
         {
             Console.WriteLine($"Error al intentar obtener el listado de estudiantes: " + e.Message);
-            return new ResponseDTO<List<StudentDTO>>()
+            return new ResponseDTO<List<StudentReadDTO>>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar obtener el listado de estudiantes!",
@@ -382,83 +382,108 @@ public class StudentRepository : PersonRepository, IStudentRepository
 
     public async Task<ResponseDTO<string>> UpdateStudentRiskStatus(UpdateStudentRiskStatusDTO request)
     {
-        if ((request.FileDivisionId.HasValue == request.FileCurriculumId.HasValue)
-            || !Enum.TryParse<EnumStudentRiskFollowUpStatus>(request.Status, true, out var parsedStatus)
-            || !Enum.IsDefined(parsedStatus))
-            return new ResponseDTO<string>
+        using var transaction = await bbdd.Database.BeginTransactionAsync();
+        try
+        {
+            if ((request.FileDivisionId.HasValue == request.FileCurriculumId.HasValue)
+                || !Enum.TryParse<EnumStudentRiskFollowUpStatus>(request.Status, true, out var parsedStatus)
+                || !Enum.IsDefined(parsedStatus))
+                throw new Exception("BusinessRule_000");
+
+            if (request.FileDivisionId.HasValue)
             {
-                StatusCode = HttpStatusCode.BadRequest,
-                Message = "El estado de seguimiento seleccionado no es válido.",
-                Object = null
-            };
-
-        if (request.FileDivisionId.HasValue)
-        {
-            var enrollment = await bbdd.FileDivisions.FirstOrDefaultAsync(fileDivision => fileDivision.Id == request.FileDivisionId.Value
-                && fileDivision.state
-                && fileDivision.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado
-                && fileDivision.StudentFileSubjectStatus != EnumStudentFileSubjectStatus.Aprobado
-                && fileDivision.Division != null
-                && fileDivision.Division.state
-                && fileDivision.Division.SchoolYear != null
-                && fileDivision.Division.SchoolYear.state);
-
-            if (enrollment == null)
-                return new ResponseDTO<string>
-                {
-                    StatusCode = HttpStatusCode.NotFound,
-                    Message = "No se encontró un cursado vigente para actualizar.",
-                    Object = null
-                };
-
-            enrollment.StudentRiskFollowUpStatus = parsedStatus;
-        }
-        else
-        {
-            var fileCurriculum = await bbdd.FileCurriculum.FirstOrDefaultAsync(item => item.Id == request.FileCurriculumId!.Value
-                && item.state
-                && item.File.state
-                && item.File.Student.state
-                && bbdd.FileDivisions.Any(fileDivision => fileDivision.FileCurriculumId == item.Id
+                var enrollment = await bbdd.FileDivisions.FirstOrDefaultAsync(fileDivision => fileDivision.Id == request.FileDivisionId.Value
                     && fileDivision.state
                     && fileDivision.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado
                     && fileDivision.StudentFileSubjectStatus != EnumStudentFileSubjectStatus.Aprobado
                     && fileDivision.Division != null
                     && fileDivision.Division.state
                     && fileDivision.Division.SchoolYear != null
-                    && fileDivision.Division.SchoolYear.state)
-                && (!item.File.DNI
-                    || !item.File.Picture
-                    || !item.File.BirthdateDocument
-                    || !item.File.Documentations.Any(documentation => documentation.state
-                        && documentation.Date == DateTime.Today.Year
-                        && documentation.CUS
-                        && documentation.CNIRDS
-                        && documentation.CDA
-                        && documentation.Cooperative)));
+                    && fileDivision.Division.SchoolYear.state);
 
-            if (fileCurriculum == null)
+                if (enrollment == null)
+                    throw new Exception("BusinessRule_001");
+
+                enrollment.StudentRiskFollowUpStatus = parsedStatus;
+            }
+            else
+            {
+                var fileCurriculum = await bbdd.FileCurriculum.FirstOrDefaultAsync(item => item.Id == request.FileCurriculumId!.Value
+                    && item.state
+                    && item.File.state
+                    && item.File.Student.state
+                    && bbdd.FileDivisions.Any(fileDivision => fileDivision.FileCurriculumId == item.Id
+                        && fileDivision.state
+                        && fileDivision.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado
+                        && fileDivision.StudentFileSubjectStatus != EnumStudentFileSubjectStatus.Aprobado
+                        && fileDivision.Division != null
+                        && fileDivision.Division.state
+                        && fileDivision.Division.SchoolYear != null
+                        && fileDivision.Division.SchoolYear.state)
+                    && (!item.File.DNI
+                        || !item.File.Picture
+                        || !item.File.BirthdateDocument
+                        || !item.File.Documentations.Any(documentation => documentation.state
+                            && documentation.Date == DateTime.Today.Year
+                            && documentation.CUS
+                            && documentation.CNIRDS
+                            && documentation.CDA
+                            && documentation.Cooperative)));
+
+                if (fileCurriculum == null)
+                    throw new Exception("BusinessRule_002");
+
+                fileCurriculum.DocumentationRiskFollowUpStatus = parsedStatus;
+            }
+
+            await bbdd.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return new ResponseDTO<string>
+            {
+                StatusCode = HttpStatusCode.OK,
+                Message = "Estado de seguimiento actualizado con éxito.",
+                Object = "El estado se guardó correctamente."
+            };
+
+        }
+        catch (Exception ex)
+        {
+
+            await transaction.RollbackAsync();
+            if (ex.Message == "BusinessRule_000")
                 return new ResponseDTO<string>
                 {
-                    StatusCode = HttpStatusCode.NotFound,
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "El estado de seguimiento seleccionado no es válido.",
+                    Object = null
+                };
+            if (ex.Message == "BusinessRule_001")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "No se encontró un cursado vigente para actualizar.",
+                    Object = null
+                };
+            if (ex.Message == "BusinessRule_002")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
                     Message = "No se encontró un legajo con documentación incompleta en cursados vigentes.",
                     Object = null
                 };
 
-            fileCurriculum.DocumentationRiskFollowUpStatus = parsedStatus;
+            return new ResponseDTO<string>
+            {
+                StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                Message = "Ocurrió un error al completar la operación.",
+                Object = null
+            };
         }
 
-        await bbdd.SaveChangesAsync();
-
-        return new ResponseDTO<string>
-        {
-            StatusCode = HttpStatusCode.OK,
-            Message = "Estado de seguimiento actualizado con éxito.",
-            Object = "El estado se guardó correctamente."
-        };
     }
 
-    public async Task<ResponseDTO<List<StudentFileDivisionDTO>>> GetStudentsBySchoolYearId(long schoolYearId)
+    public async Task<ResponseDTO<List<StudentFileDivisionReadDTO>>> GetStudentsBySchoolYearId(long schoolYearId)
     {
 
         try
@@ -471,12 +496,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
 
             if (curriculum == null)
             {
-                return new ResponseDTO<List<StudentFileDivisionDTO>>()
-                {
-                    StatusCode = HttpStatusCode.NotFound,
-                    Message = "¡No se encontró el año escolar especificado o no tiene un plan de estudio asignado!",
-                    Object = null
-                };
+                throw new Exception("BusinessRule_000");
             }
 
             var fileCurriculums = await bbdd.Set<FileCurriculum>()
@@ -487,11 +507,11 @@ public class StudentRepository : PersonRepository, IStudentRepository
 
             if (!fileCurriculums.Any())
             {
-                return new ResponseDTO<List<StudentFileDivisionDTO>>()
+                return new ResponseDTO<List<StudentFileDivisionReadDTO>>()
                 {
                     StatusCode = HttpStatusCode.OK,
                     Message = "¡No hay estudiantes registrados para el año escolar indicado!",
-                    Object = new List<StudentFileDivisionDTO>()
+                    Object = new List<StudentFileDivisionReadDTO>()
                 };
             }
             /*
@@ -502,7 +522,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
 
             var students = await bbdd.Set<Person>()
                 .Where(p => p.Files.Any(f => fileCurriculums.Contains(f.Id)))
-                .Select(p => new StudentFileDivisionDTO()
+                .Select(p => new StudentFileDivisionReadDTO()
                 {
                     FileId = p.Files.FirstOrDefault(f => fileCurriculums.Contains(f.Id))!.Id,
                     FileCode = p.Files.FirstOrDefault(f => fileCurriculums.Contains(f.Id))!.Code,
@@ -511,7 +531,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
                     DocumentNumber = p.DocumentNumber
                 })
                 .ToListAsync();
-            return new ResponseDTO<List<StudentFileDivisionDTO>>()
+            return new ResponseDTO<List<StudentFileDivisionReadDTO>>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Listado de estudiantes por año escolar obtenido con éxito!",
@@ -520,8 +540,17 @@ public class StudentRepository : PersonRepository, IStudentRepository
         }
         catch (Exception e)
         {
+
+            if (e.Message == "BusinessRule_000")
+                return new ResponseDTO<List<StudentFileDivisionReadDTO>>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "¡No se encontró el año escolar especificado o no tiene un plan de estudio asignado!",
+                    Object = null
+                };
+
             Console.WriteLine($"Error al intentar obtener el listado de estudiantes por año escolar: " + e.Message);
-            return new ResponseDTO<List<StudentFileDivisionDTO>>()
+            return new ResponseDTO<List<StudentFileDivisionReadDTO>>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar obtener el listado de estudiantes por año escolar!",
@@ -713,70 +742,104 @@ public class StudentRepository : PersonRepository, IStudentRepository
 
     public async Task<ResponseDTO<List<StudentAttendanceDTO>>> GetStudentAttendance(long personId, long fileDivisionId)
     {
-        var belongsToStudent = await bbdd.FileDivisions.AsNoTracking()
-            .AnyAsync(fd => fd.Id == fileDivisionId && fd.FileCurriculum.File.StudentId == personId);
-        if (!belongsToStudent)
+        try
         {
+            var belongsToStudent = await bbdd.FileDivisions.AsNoTracking()
+                .AnyAsync(fd => fd.Id == fileDivisionId && fd.FileCurriculum.File.StudentId == personId);
+            if (!belongsToStudent)
+            {
+                throw new Exception("BusinessRule_000");
+            }
+
+            var attendance = await bbdd.Attendances.AsNoTracking()
+                .Where(a => a.FileDivisionId == fileDivisionId && a.state && a.AttendanceDay.state)
+                .OrderBy(a => a.AttendanceDay.Date)
+                .Select(a => new StudentAttendanceDTO
+                {
+                    Date = a.AttendanceDay.Date,
+                    Status = a.Status.ToString()
+                })
+                .ToListAsync();
+
             return new ResponseDTO<List<StudentAttendanceDTO>>
             {
-                StatusCode = HttpStatusCode.NotFound,
-                Message = "No se encontró el cursado del estudiante.",
+                StatusCode = HttpStatusCode.OK,
+                Message = "Asistencias del cursado obtenidas con éxito.",
+                Object = attendance
+            };
+
+        }
+        catch (Exception ex)
+        {
+
+            if (ex.Message == "BusinessRule_000")
+                return new ResponseDTO<List<StudentAttendanceDTO>>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "No se encontró el cursado del estudiante.",
+                    Object = null
+                };
+
+            return new ResponseDTO<List<StudentAttendanceDTO>>
+            {
+                StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                Message = "Ocurrió un error al completar la operación.",
                 Object = null
             };
         }
-
-        var attendance = await bbdd.Attendances.AsNoTracking()
-            .Where(a => a.FileDivisionId == fileDivisionId && a.state && a.AttendanceDay.state)
-            .OrderBy(a => a.AttendanceDay.Date)
-            .Select(a => new StudentAttendanceDTO
-            {
-                Date = a.AttendanceDay.Date,
-                Status = a.Status.ToString()
-            })
-            .ToListAsync();
-
-        return new ResponseDTO<List<StudentAttendanceDTO>>
-        {
-            StatusCode = HttpStatusCode.OK,
-            Message = "Asistencias del cursado obtenidas con éxito.",
-            Object = attendance
-        };
     }
 
     public async Task<ResponseDTO<List<StudentEvaluationDTO>>> GetStudentEvaluations(long personId, long fileDivisionId)
     {
-        var belongsToStudent = await bbdd.FileDivisions.AsNoTracking()
-            .AnyAsync(fd => fd.Id == fileDivisionId && fd.FileCurriculum.File.StudentId == personId);
-        if (!belongsToStudent)
+        try
         {
+            var belongsToStudent = await bbdd.FileDivisions.AsNoTracking()
+                .AnyAsync(fd => fd.Id == fileDivisionId && fd.FileCurriculum.File.StudentId == personId);
+            if (!belongsToStudent)
+            {
+                throw new Exception("BusinessRule_000");
+            }
+
+            var evaluations = await bbdd.Grades.AsNoTracking()
+                .Where(g => g.FileDivisionId == fileDivisionId && g.state && g.DivisionExam.state)
+                .OrderBy(g => g.DivisionExam.Date)
+                .ThenBy(g => g.DivisionExam.Number)
+                .Select(g => new StudentEvaluationDTO
+                {
+                    Id = g.DivisionExamId,
+                    Date = g.DivisionExam.Date,
+                    Type = (int)g.DivisionExam.Type,
+                    Number = g.DivisionExam.Number,
+                    Grade = g.GradeNumber
+                })
+                .ToListAsync();
+
             return new ResponseDTO<List<StudentEvaluationDTO>>
             {
-                StatusCode = HttpStatusCode.NotFound,
-                Message = "No se encontró el cursado del estudiante.",
+                StatusCode = HttpStatusCode.OK,
+                Message = "Evaluaciones del estudiante obtenidas con éxito.",
+                Object = evaluations
+            };
+
+        }
+        catch (Exception ex)
+        {
+
+            if (ex.Message == "BusinessRule_000")
+                return new ResponseDTO<List<StudentEvaluationDTO>>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "No se encontró el cursado del estudiante.",
+                    Object = null
+                };
+
+            return new ResponseDTO<List<StudentEvaluationDTO>>
+            {
+                StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                Message = "Ocurrió un error al completar la operación.",
                 Object = null
             };
         }
-
-        var evaluations = await bbdd.Grades.AsNoTracking()
-            .Where(g => g.FileDivisionId == fileDivisionId && g.state && g.DivisionExam.state)
-            .OrderBy(g => g.DivisionExam.Date)
-            .ThenBy(g => g.DivisionExam.Number)
-            .Select(g => new StudentEvaluationDTO
-            {
-                Id = g.DivisionExamId,
-                Date = g.DivisionExam.Date,
-                Type = (int)g.DivisionExam.Type,
-                Number = g.DivisionExam.Number,
-                Grade = g.GradeNumber
-            })
-            .ToListAsync();
-
-        return new ResponseDTO<List<StudentEvaluationDTO>>
-        {
-            StatusCode = HttpStatusCode.OK,
-            Message = "Evaluaciones del estudiante obtenidas con éxito.",
-            Object = evaluations
-        };
     }
 
 
@@ -872,8 +935,9 @@ public class StudentRepository : PersonRepository, IStudentRepository
         return students;
     }
 
-    public async Task<ResponseDTO<int>> ImportStudentsFromExcel(Stream fileStream)
+    public async Task<ResponseDTO<int?>> ImportStudentsFromExcel(Stream fileStream)
     {
+        using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
         {
             using var fileBuffer = new MemoryStream();
@@ -922,12 +986,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
 
             if (!studentsToImport.Any())
             {
-                return new ResponseDTO<int>
-                {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
-                    Message = "El archivo Excel no contiene datos válidos para importar.",
-                    Object = 0
-                };
+                throw new Exception("BusinessRule_000");
             }
 
             var incomingDocs = studentsToImport.Select(s => s.DocumentNumber).ToList();
@@ -962,7 +1021,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
 
                         newPersons.Add(new Person
                         {
-                            UserId = user.Id, 
+                            UserId = user.Id,
                             DocumentNumber = dto.DocumentNumber,
                             Lastname = dto.LastName,
                             Firstname = dto.FirstName,
@@ -1004,10 +1063,11 @@ public class StudentRepository : PersonRepository, IStudentRepository
             {
                 await bbdd.People.AddRangeAsync(newPersons);
                 await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
                 importedCount = newPersons.Count;
             }
 
-            return new ResponseDTO<int>
+            return new ResponseDTO<int?>
             {
                 StatusCode = System.Net.HttpStatusCode.OK,
                 Message = $"Se importaron {importedCount} estudiantes correctamente.",
@@ -1016,12 +1076,23 @@ public class StudentRepository : PersonRepository, IStudentRepository
         }
         catch (Exception ex)
         {
-            return new ResponseDTO<int>
+
+            await transaction.RollbackAsync();
+            if (ex.Message == "BusinessRule_000")
+                return new ResponseDTO<int?>
+                {
+                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    Message = "El archivo Excel no contiene datos válidos para importar.",
+                    Object = null
+                };
+
+            return new ResponseDTO<int?>
             {
                 StatusCode = System.Net.HttpStatusCode.InternalServerError,
                 Message = $"Error al procesar el archivo Excel: {ex.Message}",
-                Object = 0
+                Object = null
             };
         }
+
     }
 }

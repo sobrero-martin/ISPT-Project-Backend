@@ -1,4 +1,4 @@
-﻿using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using Microsoft.AspNetCore.Authorization;
@@ -20,7 +20,7 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpGet]
         [Authorize(Roles = "Directivo,Preceptor")]
-        public async Task<ActionResult<ResponseDTO<List<SubjectDTO>>>> GetAll()
+        public async Task<ActionResult<ResponseDTO<List<SubjectReadDTO>>>> GetAll()
         {
             var response = await subjectRepository.GetAll();
             return StatusCode((int)response.StatusCode, response);
@@ -28,19 +28,17 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpGet("curriculum/{curriculumId:long}")]
         [Authorize(Roles = "Directivo,Preceptor")]
-        public async Task<ActionResult<ResponseDTO<List<SubjectDTO>>>> GetByCurriculum(long curriculumId)
+        public async Task<ActionResult<ResponseDTO<List<SubjectReadDTO>>>> GetByCurriculum(long curriculumId)
         {
             var response = await subjectRepository.GetByCurriculum(curriculumId);
-
             return StatusCode((int)response.StatusCode, response);
         }
 
         [HttpGet("{id:long}")]
         [Authorize(Roles = "Directivo,Preceptor")]
-        public async Task<ActionResult<ResponseDTO<SubjectDTO>>> GetById(long id)
+        public async Task<ActionResult<ResponseDTO<SubjectReadDTO>>> GetById(long id)
         {
             var response = await subjectRepository.GetById(id);
-
             return StatusCode((int)response.StatusCode, response);
         }
 
@@ -55,16 +53,15 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Directivo")]
-        public async Task<ActionResult<ResponseDTO<SubjectDTO>>> Post(SubjectPostDTO subject)
+        public async Task<ActionResult<ResponseDTO<SubjectReadDTO>>> Post(SubjectPostDTO subject)
         {
             var response = await subjectRepository.Post(subject);
-
             return StatusCode((int)response.StatusCode, response);
         }
 
         [HttpPut("{id:long}")]
         [Authorize(Roles = "Directivo")]
-        public async Task<ActionResult<ResponseDTO<SubjectDTO>>> Put(long id, SubjectPostDTO subject)
+        public async Task<ActionResult<ResponseDTO<SubjectReadDTO>>> Put(long id, SubjectPostDTO subject)
         {
             var response = await subjectRepository.Put(id, subject);
             return StatusCode((int)response.StatusCode, response);
@@ -72,10 +69,9 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpGet("schoolyear/{schoolYearId:long}")]
         [Authorize(Roles = "Directivo,Preceptor")]
-        public async Task<ActionResult<ResponseDTO<List<SubjectDTO>>>> GetBySchoolYear(long schoolYearId)
+        public async Task<ActionResult<ResponseDTO<List<SubjectReadDTO>>>> GetBySchoolYear(long schoolYearId)
         {
             var response = await subjectRepository.GetBySchoolYear(schoolYearId);
-
             return StatusCode((int)response.StatusCode, response);
         }
 

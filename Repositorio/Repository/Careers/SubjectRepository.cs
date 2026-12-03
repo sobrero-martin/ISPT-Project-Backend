@@ -1,5 +1,5 @@
-﻿using BD;
-using BD.Entidades;
+using BD;
+using BD.Entities;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using Microsoft.EntityFrameworkCore;
@@ -12,20 +12,19 @@ namespace Repositorio.Repository.Careers
 {
     public class SubjectRepository : ISubjectRepository
     {
-        private readonly AppDbContext context;
+        private readonly AppDbContext bbdd;
 
-        public SubjectRepository(AppDbContext context)
+        public SubjectRepository(AppDbContext bbdd)
         {
-            this.context = context;
+            this.bbdd = bbdd;
         }
-
-        public async Task<ResponseDTO<List<SubjectTableDTO>>> GetAll()
+        public async Task<ResponseDTO<List<SubjectTableReadDTO>>> GetAll()
         {
             try
             {
-                var subjects = await context.Set<Subject>()
+                var subjects = await bbdd.Set<Subject>()
                     .AsNoTracking()
-                    .Select(s => new SubjectTableDTO()
+                    .Select(s => new SubjectTableReadDTO()
                     {
                         Id = s.Id,
                         Code = s.Code,
@@ -34,7 +33,7 @@ namespace Repositorio.Repository.Careers
                         Format = s.Format,
                     })
                     .ToListAsync();
-                return new ResponseDTO<List<SubjectTableDTO>>
+                return new ResponseDTO<List<SubjectTableReadDTO>>
                 {
                     StatusCode = System.Net.HttpStatusCode.OK,
                     Object = subjects,
@@ -44,7 +43,7 @@ namespace Repositorio.Repository.Careers
             catch (Exception ex)
             {
                 Console.WriteLine($"Error al obtener espacios curriculares: {ex.Message}");
-                return new ResponseDTO<List<SubjectTableDTO>>
+                return new ResponseDTO<List<SubjectTableReadDTO>>
                 {
                     StatusCode = System.Net.HttpStatusCode.InternalServerError,
                     Object = null,
@@ -53,28 +52,20 @@ namespace Repositorio.Repository.Careers
             }
         }
 
-        public async Task<ResponseDTO<List<SubjectTableDTO>>> GetByCurriculum(long curriculumId)
+        public async Task<ResponseDTO<List<SubjectTableReadDTO>>> GetByCurriculum(long curriculumId)
         {
             try
             {
-                var curriculum = await context.Set<Curriculum>()
+                var curriculum = await bbdd.Set<Curriculum>()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(c => c.Id == curriculumId);
 
-                if (curriculum == null)
-                {
-                    return new ResponseDTO<List<SubjectTableDTO>>
-                    {
-                        StatusCode = System.Net.HttpStatusCode.NotFound,
-                        Object = null,
-                        Message = "Plan de estudio no encontrado."
-                    };
-                }
+                if (curriculum == null) throw new Exception("NotFound");         
 
-                var subjects = await context.Set<Subject>()
+                var subjects = await bbdd.Set<Subject>()
                     .AsNoTracking()
                     .Where(s => s.CurriculumId == curriculumId)
-                    .Select(s => new SubjectTableDTO()
+                    .Select(s => new SubjectTableReadDTO()
                     {
                         Id = s.Id,
                         Code = s.Code,
@@ -84,7 +75,7 @@ namespace Repositorio.Repository.Careers
                     })
                     .ToListAsync();
 
-                return new ResponseDTO<List<SubjectTableDTO>>
+                return new ResponseDTO<List<SubjectTableReadDTO>>
                 {
                     StatusCode = System.Net.HttpStatusCode.OK,
                     Object = subjects,
@@ -93,9 +84,18 @@ namespace Repositorio.Repository.Careers
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "NotFound")
+                    return new ResponseDTO<List<SubjectTableReadDTO>>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Plan de estudio no encontrado.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener espacio curricular por plan de estudio: {ex.Message}");
 
-                return new ResponseDTO<List<SubjectTableDTO>>
+                return new ResponseDTO<List<SubjectTableReadDTO>>
                 {
                     StatusCode = System.Net.HttpStatusCode.InternalServerError,
                     Object = null,
@@ -104,14 +104,14 @@ namespace Repositorio.Repository.Careers
             }
         }
 
-        public async Task<ResponseDTO<SubjectDTO>> GetById(long id)
+        public async Task<ResponseDTO<SubjectReadDTO>> GetById(long id)
         {
             try
             {
-                var subject = await context.Set<Subject>()
+                var subject = await bbdd.Set<Subject>()
                     .AsNoTracking()
                     .Where(s => s.Id == id)
-                    .Select(s => new SubjectDTO
+                    .Select(s => new SubjectReadDTO
                     {
                         Id = s.Id,
                         Code = s.Code,
@@ -125,15 +125,10 @@ namespace Repositorio.Repository.Careers
 
                 if (subject == null)
                 {
-                    return new ResponseDTO<SubjectDTO>
-                    {
-                        StatusCode = System.Net.HttpStatusCode.NotFound,
-                        Object = null,
-                        Message = "Espacio curricular no encontrado."
-                    };
+                    throw new Exception("NotFound");
                 }
 
-                return new ResponseDTO<SubjectDTO>
+                return new ResponseDTO<SubjectReadDTO>
                 {
                     StatusCode = System.Net.HttpStatusCode.OK,
                     Object = subject,
@@ -142,9 +137,18 @@ namespace Repositorio.Repository.Careers
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "NotFound")
+                    return new ResponseDTO<SubjectReadDTO>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Espacio curricular no encontrado.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener materia por ID: {ex.Message}");
 
-                return new ResponseDTO<SubjectDTO>
+                return new ResponseDTO<SubjectReadDTO>
                 {
                     StatusCode = System.Net.HttpStatusCode.InternalServerError,
                     Object = null,
@@ -155,6 +159,7 @@ namespace Repositorio.Repository.Careers
 
         public async Task<ResponseDTO<string>> Post(SubjectPostDTO subject)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 var newSubject = new Subject
@@ -168,8 +173,9 @@ namespace Repositorio.Repository.Careers
                     ContactHour = subject.ContactHour
                 };
 
-                await context.Set<Subject>().AddAsync(newSubject);
-                await context.SaveChangesAsync();
+                await bbdd.Set<Subject>().AddAsync(newSubject);
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
                 {
@@ -180,6 +186,7 @@ namespace Repositorio.Repository.Careers
             }
             catch (Exception ex)
             {
+                await transaction.RollbackAsync();
                 Console.WriteLine(ex.StackTrace);
                 Console.WriteLine($"Error al crear espacio curricular: {ex.Message}");
 
@@ -200,10 +207,12 @@ namespace Repositorio.Repository.Careers
                     Message = "Ocurrió un error al crear el espacio curricular."
                 };
             }
+
         }
 
         public async Task<ResponseDTO<string>> Put(long id, SubjectPostDTO subject)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 if (id != subject.Id)
@@ -211,14 +220,14 @@ namespace Repositorio.Repository.Careers
                     throw new Exception("idMismatch");
                 }
 
-                var existingSubject = await context.Set<Subject>().FirstOrDefaultAsync(x => x.Id == id);
+                var existingSubject = await bbdd.Set<Subject>().FirstOrDefaultAsync(x => x.Id == id);
 
                 if (existingSubject == null)
                 {
                     throw new Exception("subjectNotFound");
                 }
 
-                if (context.Subjects.Any(x => x.Id != subject.Id && x.Code == subject.Code)) throw new Exception("Duplicate entry");
+                if (bbdd.Subjects.Any(x => x.Id != subject.Id && x.Code == subject.Code)) throw new Exception("Duplicate entry");
 
                 existingSubject.Code = subject.Code;
                 existingSubject.Name = subject.Name;
@@ -227,7 +236,8 @@ namespace Repositorio.Repository.Careers
                 existingSubject.Type = subject.Type;
                 existingSubject.ContactHour = subject.ContactHour;
 
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
                 {
@@ -238,6 +248,7 @@ namespace Repositorio.Repository.Careers
             }
             catch (Exception ex)
             {
+                await transaction.RollbackAsync();
                 Console.WriteLine($"Error al actualizar materia: {ex.Message}");
 
                 if (ex.Message.Contains("Duplicate entry"))
@@ -277,6 +288,7 @@ namespace Repositorio.Repository.Careers
                     Message = "Ocurrió un error al actualizar el espacio curricular."
                 };
             }
+
         }
 
         public async Task<ResponseDTO<List<SubjectCorrelativesDTO>>> GetPossibleCorrelatives(long curriculumId,
@@ -284,38 +296,33 @@ namespace Repositorio.Repository.Careers
         {
             try
             {
-                var subjectYear = await context.Set<Subject>()
+                var subjectYear = await bbdd.Set<Subject>()
                     .AsNoTracking()
                     .Where(s => s.Id == subjectId)
                     .Select(s => s.Year)
                     .FirstOrDefaultAsync();
 
-                var correlatives = await context.Set<Correlative>()
+                var correlatives = await bbdd.Set<Correlative>()
                     .AsNoTracking()
                     .Where(c => c.SubjectId == subjectId)
                     .Select(c => c.SubjectCorrelativeId)
                     .ToListAsync();
 
-                var correlativesDict = await context.Set<Correlative>()
+                var correlativesDict = await bbdd.Set<Correlative>()
                     .AsNoTracking()
                     .Where(c => c.SubjectId == subjectId)
                     .ToDictionaryAsync(c => c.SubjectCorrelativeId, c => c.IsMandatory);
 
-                var curriculum = await context.Set<Curriculum>()
+                var curriculum = await bbdd.Set<Curriculum>()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(c => c.Id == curriculumId);
 
                 if (curriculum == null)
                 {
-                    return new ResponseDTO<List<SubjectCorrelativesDTO>>
-                    {
-                        StatusCode = System.Net.HttpStatusCode.NotFound,
-                        Object = null,
-                        Message = "Plan de estudio no encontrado."
-                    };
+                    throw new Exception("NotFound");
                 }
 
-                var subjects = await context.Set<Subject>()
+                var subjects = await bbdd.Set<Subject>()
                     .AsNoTracking()
                     .Where(s => s.CurriculumId == curriculumId && s.Year < subjectYear)
                     .Select(s => new //SubjectCorrelativesDTO
@@ -356,6 +363,15 @@ namespace Repositorio.Repository.Careers
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "NotFound")
+                    return new ResponseDTO<List<SubjectCorrelativesDTO>>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Plan de estudio no encontrado.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener posibles correlativas: {ex.Message}");
 
                 return new ResponseDTO<List<SubjectCorrelativesDTO>>
@@ -367,43 +383,38 @@ namespace Repositorio.Repository.Careers
             }
         }
 
-        public async Task<ResponseDTO<List<SubjectTableDTO>>> GetBySchoolYear(long schoolYearId)
+        public async Task<ResponseDTO<List<SubjectTableReadDTO>>> GetBySchoolYear(long schoolYearId)
         {
             try
             {
-                var schoolYear = await context.Set<SchoolYear>()
+                var schoolYear = await bbdd.Set<SchoolYear>()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(s => s.Id == schoolYearId);
 
                 if (schoolYear == null)
                 {
-                    return new ResponseDTO<List<SubjectTableDTO>>
-                    {
-                        StatusCode = System.Net.HttpStatusCode.NotFound,
-                        Object = null,
-                        Message = "Ciclo lectivo no encontrado."
-                    };
+                    throw new Exception("NotFound");
                 }
 
-                var activeYearNumbers = await context.Set<SchoolYear>()
+                var activeYearNumbers = await bbdd.Set<SchoolYear>()
                     .AsNoTracking()
                     .Where(s => s.CurriculumId == schoolYear.CurriculumId &&
                                  s.SchoolYearNumber == schoolYear.SchoolYearNumber)
                     .Select(s => s.YearNumber)
                     .ToListAsync();
 
-                var subjects = await context.Set<Subject>()
+                var subjects = await bbdd.Set<Subject>()
                     .AsNoTracking()
                     .Where(s => s.CurriculumId == schoolYear.CurriculumId &&
                                  activeYearNumbers.Contains(s.Year))
-                    .Select(s => new SubjectTableDTO
+                    .Select(s => new SubjectTableReadDTO
                     {
                         Id = s.Id,
                         Code = s.Code,
                         Name = s.Name,
                         Year = s.Year,
                         Format = s.Format,
-                        DivisionCount = context.Set<Division>()
+                        DivisionCount = bbdd.Set<Division>()
                             .Count(d => d.DivisionTemplate!.SubjectId == s.Id &&
                                         d.SchoolYear!.CurriculumId == schoolYear.CurriculumId &&
                                         d.SchoolYear.SchoolYearNumber == schoolYear.SchoolYearNumber &&
@@ -411,7 +422,7 @@ namespace Repositorio.Repository.Careers
                     })
                     .ToListAsync();
 
-                return new ResponseDTO<List<SubjectTableDTO>>
+                return new ResponseDTO<List<SubjectTableReadDTO>>
                 {
                     StatusCode = System.Net.HttpStatusCode.OK,
                     Object = subjects,
@@ -420,9 +431,18 @@ namespace Repositorio.Repository.Careers
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "NotFound")
+                    return new ResponseDTO<List<SubjectTableReadDTO>>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Ciclo lectivo no encontrado.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener espacio curricular por año escolar: {ex.Message}");
 
-                return new ResponseDTO<List<SubjectTableDTO>>
+                return new ResponseDTO<List<SubjectTableReadDTO>>
                 {
                     StatusCode = System.Net.HttpStatusCode.InternalServerError,
                     Object = null,

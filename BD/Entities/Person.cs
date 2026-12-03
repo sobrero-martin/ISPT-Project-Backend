@@ -1,11 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace BD.Entidades
+namespace BD.Entities
 {
     [Index(nameof(CUIL), IsUnique = true)]
     public class Person : BaseEntity

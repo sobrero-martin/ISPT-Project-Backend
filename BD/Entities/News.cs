@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace BD.Entidades;
+namespace BD.Entities;
 
 public class News : BaseEntity
 {

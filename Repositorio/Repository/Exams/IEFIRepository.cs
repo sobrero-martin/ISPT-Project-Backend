@@ -11,11 +11,11 @@ namespace Repositorio.Repository.Exams
 {
     public class IEFIRepository : IIEFIRepository
     {
-        private readonly AppDbContext context;
+        private readonly AppDbContext bbdd;
 
-        public IEFIRepository(AppDbContext context)
+        public IEFIRepository(AppDbContext bbdd)
         {
-            this.context = context;
+            this.bbdd = bbdd;
         }
 
         public async Task<ResponseDTO<List<IEFIDivisionStudentDTO>>> GetStudents(long divisionId, long? studentPersonId = null, long? teacherId = null)
@@ -23,19 +23,14 @@ namespace Repositorio.Repository.Exams
             try
             {
                 if (teacherId.HasValue && !await IsTeacherAssignedToDivision(divisionId, teacherId.Value))
-                    return new ResponseDTO<List<IEFIDivisionStudentDTO>>
-                    {
-                        StatusCode = HttpStatusCode.Forbidden,
-                        Message = "No estás asignado a esta división.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_000");
 
-                var iefi = await context.IEFIs.FirstOrDefaultAsync(x => x.DivisionId == divisionId && x.state);
-                var evaluationIds = await context.DivisionExams.AsNoTracking()
+                var iefi = await bbdd.IEFIs.FirstOrDefaultAsync(x => x.DivisionId == divisionId && x.state);
+                var evaluationIds = await bbdd.DivisionExams.AsNoTracking()
                     .Where(evaluation => evaluation.DivisionId == divisionId && evaluation.state)
                     .Select(evaluation => evaluation.Id)
                     .ToListAsync();
-                var enrollments = await context.FileDivisions.AsNoTracking()
+                var enrollments = await bbdd.FileDivisions.AsNoTracking()
                     .Where(fd => fd.DivisionId == divisionId && fd.state && fd.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Aceptado && (!studentPersonId.HasValue || fd.FileCurriculum.File.StudentId == studentPersonId.Value))
                     .Select(fd => new
                     {
@@ -49,14 +44,14 @@ namespace Repositorio.Repository.Exams
                 var result = new List<IEFIDivisionStudentDTO>();
                 foreach (var student in enrollments)
                 {
-                    var grades = await context.Grades.AsNoTracking()
+                    var grades = await bbdd.Grades.AsNoTracking()
                         .Where(grade => grade.FileDivisionId == student.Id && grade.state
                             && evaluationIds.Contains(grade.DivisionExamId))
                         .ToListAsync();
-                    var attendance = await context.Attendances.AsNoTracking()
+                    var attendance = await bbdd.Attendances.AsNoTracking()
                         .Where(a => a.FileDivisionId == student.Id && a.state && a.AttendanceDay.Status && a.Status != EnumAttendanceStatus.Pendiente)
                         .Select(a => a.Status).ToListAsync();
-                    var ieGrade = iefi == null ? null : await context.IEFIGrades.AsNoTracking().FirstOrDefaultAsync(g => g.IEFIId == iefi.Id && g.FileDivisionId == student.Id);
+                    var ieGrade = iefi == null ? null : await bbdd.IEFIGrades.AsNoTracking().FirstOrDefaultAsync(g => g.IEFIId == iefi.Id && g.FileDivisionId == student.Id);
                     var average = grades.Count == 0 ? (double?)null : Math.Round(grades.Average(grade => (double)grade.GradeNumber), 2);
                     var percentage = attendance.Count == 0 ? (double?)null : Math.Round(attendance.Count(a => a == EnumAttendanceStatus.Presente) * 100d / attendance.Count, 2);
                     result.Add(new IEFIDivisionStudentDTO
@@ -80,6 +75,15 @@ namespace Repositorio.Repository.Exams
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<List<IEFIDivisionStudentDTO>>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No estás asignado a esta división.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener estudiantes de IEFI: {ex.Message}");
                 return new ResponseDTO<List<IEFIDivisionStudentDTO>> { StatusCode = HttpStatusCode.InternalServerError, Message = "Error al obtener estudiantes de IEFI.", Object = null };
             }
@@ -87,42 +91,37 @@ namespace Repositorio.Repository.Exams
 
         public async Task<ResponseDTO<string>> SaveGrades(long divisionId, IEFIRegistrationDTO registration, long teacherId)
         {
-            await using var transaction = await context.Database.BeginTransactionAsync();
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 if (!HasValidRegistrationData(registration))
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Ingresá un número de libro y folio válido (mayor que cero).", Object = null };
+                    throw new Exception("BusinessRule_000");
 
                 if (!await IsTeacherAssignedToDivision(divisionId, teacherId))
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.Forbidden,
-                        Message = "No estás asignado a esta división.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_001");
 
-                var division = await context.Divisions.FirstOrDefaultAsync(item => item.Id == divisionId);
+                var division = await bbdd.Divisions.FirstOrDefaultAsync(item => item.Id == divisionId);
                 if (division == null)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró el curso.", Object = null };
+                    throw new Exception("BusinessRule_002");
                 if (division.DivisionState != "Closed")
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Conflict, Message = "El cursado debe estar cerrado para guardar la IEFI.", Object = null };
+                    throw new Exception("BusinessRule_003");
 
-                var iefi = await context.IEFIs.FirstOrDefaultAsync(x => x.DivisionId == divisionId && x.state);
-                if (iefi == null) return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró la IEFI del curso.", Object = null };
+                var iefi = await bbdd.IEFIs.FirstOrDefaultAsync(x => x.DivisionId == divisionId && x.state);
+                if (iefi == null) throw new Exception("BusinessRule_004");
                 if (iefi.IsFinalized)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Conflict, Message = "La IEFI ya fue guardada y está bloqueada hasta que el cursado se vuelva a cerrar.", Object = null };
+                    throw new Exception("BusinessRule_005");
                 var grades = registration.Grades;
                 if (grades == null || grades.Count == 0 || grades.Select(item => item.FileDivisionId).Distinct().Count() != grades.Count
                     || grades.Any(item => item.Grade.HasValue && (item.Grade < 1 || item.Grade > 10)))
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Las notas deben ser únicas por estudiante y estar entre 1 y 10; una nota vacía indica ausencia.", Object = null };
+                    throw new Exception("BusinessRule_006");
 
-                var results = await context.IEFIGrades
+                var results = await bbdd.IEFIGrades
                     .Include(item => item.FileDivision)
                     .Where(item => item.IEFIId == iefi.Id)
                     .ToListAsync();
                 var resultsByStudent = results.ToDictionary(item => item.FileDivisionId);
                 if (grades.Any(item => !resultsByStudent.ContainsKey(item.FileDivisionId)))
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "La solicitud incluye estudiantes que no están inscriptos al IEFI.", Object = null };
+                    throw new Exception("BusinessRule_007");
 
                 foreach (var update in grades)
                 {
@@ -152,18 +151,83 @@ namespace Repositorio.Repository.Exams
                     && !result.Grade.HasValue
                     && (result.GradeState is null or EnumFinalGradeForIEFIandFExam.Pendiente));
                 if (hasPendingStudents)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Completá la nota o marcá la ausencia de cada estudiante antes de guardar la IEFI.", Object = null };
+                    throw new Exception("BusinessRule_008");
 
                 iefi.RecordBook = registration.RecordBook;
                 iefi.PageNumber = registration.PageNumber;
                 iefi.IsFinalized = true;
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
                 await transaction.CommitAsync();
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.OK, Message = "Nota de IEFI guardada con éxito.", Object = "Nota actualizada." };
             }
             catch (Exception ex)
             {
+
                 await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Ingresá un número de libro y folio válido (mayor que cero).",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_001")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No estás asignado a esta división.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_002")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró el curso.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_003")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "El cursado debe estar cerrado para guardar la IEFI.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_004")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró la IEFI del curso.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_005")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "La IEFI ya fue guardada y está bloqueada hasta que el cursado se vuelva a cerrar.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_006")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Las notas deben ser únicas por estudiante y estar entre 1 y 10; una nota vacía indica ausencia.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_007")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "La solicitud incluye estudiantes que no están inscriptos al IEFI.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_008")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Completá la nota o marcá la ausencia de cada estudiante antes de guardar la IEFI.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al guardar notas de IEFI: {ex.Message}");
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "Error al guardar las notas de IEFI.", Object = null };
             }
@@ -171,38 +235,93 @@ namespace Repositorio.Repository.Exams
 
         public async Task<ResponseDTO<string>> UpdateRegistrationData(long divisionId, IEFIRegistrationDTO registration, long teacherId)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 if (!HasValidRegistrationData(registration))
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Ingresá un número de libro y folio válido (mayor que cero).", Object = null };
+                    throw new Exception("BusinessRule_000");
                 if (registration.Grades?.Count > 0)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "Una IEFI registrada permite modificar únicamente el libro y el folio.", Object = null };
+                    throw new Exception("BusinessRule_001");
 
                 if (!await IsTeacherAssignedToDivision(divisionId, teacherId))
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Forbidden, Message = "No estás asignado a esta división.", Object = null };
+                    throw new Exception("BusinessRule_002");
 
-                var division = await context.Divisions.FirstOrDefaultAsync(item => item.Id == divisionId);
+                var division = await bbdd.Divisions.FirstOrDefaultAsync(item => item.Id == divisionId);
                 if (division == null)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró el curso.", Object = null };
+                    throw new Exception("BusinessRule_003");
                 if (division.DivisionState != "Closed")
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Conflict, Message = "El cursado debe estar cerrado para registrar la IEFI.", Object = null };
+                    throw new Exception("BusinessRule_004");
 
-                var iefi = await context.IEFIs.FirstOrDefaultAsync(item => item.DivisionId == divisionId && item.state);
+                var iefi = await bbdd.IEFIs.FirstOrDefaultAsync(item => item.DivisionId == divisionId && item.state);
                 if (iefi == null)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró la IEFI del curso.", Object = null };
+                    throw new Exception("BusinessRule_005");
                 if (!iefi.IsFinalized)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Conflict, Message = "El primer registro debe guardar también las notas de la IEFI.", Object = null };
+                    throw new Exception("BusinessRule_006");
 
                 iefi.RecordBook = registration.RecordBook;
                 iefi.PageNumber = registration.PageNumber;
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.OK, Message = "Libro y folio actualizados.", Object = "Los datos de registro de la IEFI se actualizaron correctamente." };
             }
             catch (Exception ex)
             {
+
+                await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Ingresá un número de libro y folio válido (mayor que cero).",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_001")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Una IEFI registrada permite modificar únicamente el libro y el folio.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_002")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No estás asignado a esta división.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_003")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró el curso.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_004")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "El cursado debe estar cerrado para registrar la IEFI.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_005")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró la IEFI del curso.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_006")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "El primer registro debe guardar también las notas de la IEFI.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al actualizar libro y folio de la IEFI: {ex.Message}");
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "Error al actualizar libro y folio de la IEFI.", Object = null };
             }
+
         }
 
         private static bool HasValidRegistrationData(IEFIRegistrationDTO? registration) =>
@@ -211,18 +330,18 @@ namespace Repositorio.Repository.Exams
             && registration.PageNumber.HasValue && registration.PageNumber.Value > 0;
 
         private Task<bool> IsTeacherAssignedToDivision(long divisionId, long teacherId) =>
-            context.Divisions.AnyAsync(division => division.Id == divisionId
-                && context.TeacherDivisions.Any(assignment => assignment.TeacherId == teacherId
+            bbdd.Divisions.AnyAsync(division => division.Id == divisionId
+                && bbdd.TeacherDivisions.Any(assignment => assignment.TeacherId == teacherId
                     && assignment.DivisionId == division.DivisionTemplateId));
 
-        public async Task<ResponseDTO<List<IEFIDTO>>> GetFull()
+        public async Task<ResponseDTO<List<IEFIReadDTO>>> GetFull()
         {
             try
             {
-                var iefis = await context.Set<IEFI>()
+                var iefis = await bbdd.Set<IEFI>()
                     .AsNoTracking()
                     .Where(i => i.state)
-                    .Select(i => new IEFIDTO
+                    .Select(i => new IEFIReadDTO
                     {
                         Id = i.Id,
                         DivisionId = i.DivisionId,
@@ -234,7 +353,7 @@ namespace Repositorio.Repository.Exams
                     })
                     .ToListAsync();
 
-                return new ResponseDTO<List<IEFIDTO>>
+                return new ResponseDTO<List<IEFIReadDTO>>
                 {
                     StatusCode = HttpStatusCode.OK,
                     Object = iefis,
@@ -244,7 +363,7 @@ namespace Repositorio.Repository.Exams
             catch (Exception ex)
             {
                 Console.WriteLine($"Error al obtener el listado de IEFI: {ex.Message}");
-                return new ResponseDTO<List<IEFIDTO>>
+                return new ResponseDTO<List<IEFIReadDTO>>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Object = null,
@@ -253,29 +372,24 @@ namespace Repositorio.Repository.Exams
             }
         }
 
-        public async Task<ResponseDTO<IEFIPostDTO>> GetIEFIById(long id)
+        public async Task<ResponseDTO<IEFIReadDTO>> GetIEFIById(long id)
         {
             try
             {
-                var iefi = await context.Set<IEFI>()
+                var iefi = await bbdd.Set<IEFI>()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(i => i.Id == id && i.state);
 
                 if (iefi == null)
                 {
-                    return new ResponseDTO<IEFIPostDTO>
-                    {
-                        StatusCode = HttpStatusCode.NotFound,
-                        Message = "No se encontró el IEFI solicitado.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_000");
                 }
 
-                return new ResponseDTO<IEFIPostDTO>
+                return new ResponseDTO<IEFIReadDTO>
                 {
                     StatusCode = HttpStatusCode.OK,
                     Message = "Operación exitosa.",
-                    Object = new IEFIPostDTO
+                    Object = new IEFIReadDTO
                     {
                         Id = iefi.Id,
                         DivisionId = iefi.DivisionId,
@@ -288,8 +402,17 @@ namespace Repositorio.Repository.Exams
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<IEFIReadDTO>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró el IEFI solicitado.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener el IEFI con ID {id}: {ex.Message}");
-                return new ResponseDTO<IEFIPostDTO>
+                return new ResponseDTO<IEFIReadDTO>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "Ocurrió un error al consultar el IEFI.",
@@ -300,7 +423,7 @@ namespace Repositorio.Repository.Exams
 
         public async Task<ResponseDTO<string>> Post(IEFIPostDTO iefi)
         {
-            using var transaction = await context.Database.BeginTransactionAsync();
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 var iefiEntity = new IEFI
@@ -313,8 +436,8 @@ namespace Repositorio.Repository.Exams
                     PageNumber = iefi.PageNumber
                 };
 
-                context.Set<IEFI>().Add(iefiEntity);
-                await context.SaveChangesAsync();
+                bbdd.Set<IEFI>().Add(iefiEntity);
+                await bbdd.SaveChangesAsync();
                 await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
@@ -339,17 +462,13 @@ namespace Repositorio.Repository.Exams
 
         public async Task<ResponseDTO<string>> Edit(IEFIPostDTO iefi)
         {
-            using var transaction = await context.Database.BeginTransactionAsync();
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
-                var existingIEFI = await context.Set<IEFI>().FindAsync(iefi.Id);
+                var existingIEFI = await bbdd.Set<IEFI>().FindAsync(iefi.Id);
                 if (existingIEFI == null || !existingIEFI.state)
                 {
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.NotFound,
-                        Message = "No se encontró el IEFI especificado."
-                    };
+                    throw new Exception("BusinessRule_000");
                 }
 
                 existingIEFI.DivisionId = iefi.DivisionId;
@@ -358,7 +477,7 @@ namespace Repositorio.Repository.Exams
                 existingIEFI.RecordBook = iefi.RecordBook;
                 existingIEFI.PageNumber = iefi.PageNumber;
 
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
                 await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
@@ -370,8 +489,17 @@ namespace Repositorio.Repository.Exams
             }
             catch (Exception ex)
             {
+
                 Console.WriteLine($"Error al actualizar el IEFI: {ex.Message}");
                 await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró el IEFI especificado.",
+                        Object = null
+                    };
+
                 return new ResponseDTO<string>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
@@ -383,22 +511,17 @@ namespace Repositorio.Repository.Exams
 
         public async Task<ResponseDTO<string>> Delete(long id)
         {
-            using var transaction = await context.Database.BeginTransactionAsync();
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
-                var iefi = await context.Set<IEFI>().FirstOrDefaultAsync(i => i.Id == id && i.state);
+                var iefi = await bbdd.Set<IEFI>().FirstOrDefaultAsync(i => i.Id == id && i.state);
                 if (iefi == null)
                 {
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.NotFound,
-                        Message = "El IEFI que se desea eliminar no existe.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_000");
                 }
 
                 iefi.state = false;
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
                 await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
@@ -410,8 +533,17 @@ namespace Repositorio.Repository.Exams
             }
             catch (Exception ex)
             {
+
                 Console.WriteLine($"Error al eliminar el IEFI: {ex.Message}");
                 await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "El IEFI que se desea eliminar no existe.",
+                        Object = null
+                    };
+
                 return new ResponseDTO<string>
                 {
                     StatusCode = HttpStatusCode.InternalServerError,

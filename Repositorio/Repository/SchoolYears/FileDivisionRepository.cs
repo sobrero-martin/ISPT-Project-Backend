@@ -1,5 +1,5 @@
-﻿using BD;
-using BD.Entidades;
+using BD;
+using BD.Entities;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.SchoolYearDTO;
 using DTO.ENUM;
@@ -14,18 +14,18 @@ namespace Repositorio.Repository.SchoolYears
 {
     public class FileDivisionRepository : IFileDivisionRepository
     {
-        private readonly AppDbContext context;
+        private readonly AppDbContext bbdd;
 
-        public FileDivisionRepository(AppDbContext context)
+        public FileDivisionRepository(AppDbContext bbdd)
         {
-            this.context = context;
+            this.bbdd = bbdd;
         }
 
         public async Task<ResponseDTO<List<FileDivisionDTO>>> GetByDivisionId(long divisionId)
         {
             try
             {
-                var fileDivisions = context.Set<FileDivision>()
+                var fileDivisions = bbdd.Set<FileDivision>()
                     .Where(fd => fd.DivisionId == divisionId)
                     .Select(fd => new FileDivisionDTO
                     {
@@ -59,6 +59,7 @@ namespace Repositorio.Repository.SchoolYears
 
         public async Task<ResponseDTO<string>> Post(StudentFileDivisionPostDTO studentFileDivisionDTO)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 var fileDivisionEntity = new FileDivision
@@ -68,18 +69,20 @@ namespace Repositorio.Repository.SchoolYears
                     FileDivisionAdmitedStatus = EnumFileDivisionAdmitedStatus.Aceptado,
                     FileDivisionObservations = null,
                 };
-                context.Set<FileDivision>().Add(fileDivisionEntity);
-                await context.SaveChangesAsync();
+                bbdd.Set<FileDivision>().Add(fileDivisionEntity);
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
                 {
                     StatusCode = System.Net.HttpStatusCode.OK,
                     Object = null,
-                    Message = "File division created successfully."    
+                    Message = "File division created successfully."
                 };
             }
-            catch (Exception ex) 
+            catch (Exception ex)
             {
+                await transaction.RollbackAsync();
                 Console.WriteLine($"Error al crear la inscripción de estudiante: {ex.Message}");
 
                 return new ResponseDTO<string>
@@ -89,20 +92,21 @@ namespace Repositorio.Repository.SchoolYears
                     Message = "Error al crear la inscripción de estudiante."
                 };
             }
+
         }
 
         public async Task<ResponseDTO<List<InscriptionRequestDTO>>> GetInscriptionRequests(long schoolYearId)
         {
             try
             {
-                var schoolYear = await context.SchoolYears.AsNoTracking()
+                var schoolYear = await bbdd.SchoolYears.AsNoTracking()
                     .Where(year => year.Id == schoolYearId && year.state)
                     .Select(year => new { year.CurriculumId, year.SchoolYearNumber, year.EndDate })
                     .FirstOrDefaultAsync();
                 if (schoolYear == null)
-                    return new ResponseDTO<List<InscriptionRequestDTO>> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró el ciclo lectivo.", Object = null };
+                    throw new Exception("BusinessRule_000");
 
-                var schoolYearIds = await context.SchoolYears.AsNoTracking()
+                var schoolYearIds = await bbdd.SchoolYears.AsNoTracking()
                     .Where(year => year.CurriculumId == schoolYear.CurriculumId && year.SchoolYearNumber == schoolYear.SchoolYearNumber && year.state)
                     .Select(year => year.Id)
                     .ToListAsync();
@@ -110,7 +114,7 @@ namespace Repositorio.Repository.SchoolYears
                 if (isRegistrationClosed)
                     await RejectPendingRequestsAsync(schoolYearIds);
 
-                var requests = await context.FileDivisions.AsNoTracking()
+                var requests = await bbdd.FileDivisions.AsNoTracking()
                     .Where(request => request.state && schoolYearIds.Contains(request.Division!.SchoolYearId))
                     .Select(request => new
                     {
@@ -126,12 +130,12 @@ namespace Repositorio.Repository.SchoolYears
                     .ToListAsync();
 
                 var result = requests.GroupBy(request => new
-                    {
-                        request.FileCurriculumId,
-                        request.FileCode,
-                        request.Firstname,
-                        request.Lastname
-                    })
+                {
+                    request.FileCurriculumId,
+                    request.FileCode,
+                    request.Firstname,
+                    request.Lastname
+                })
                     .Select(group => new InscriptionRequestDTO
                     {
                         FileCurriculumId = group.Key.FileCurriculumId,
@@ -160,6 +164,15 @@ namespace Repositorio.Repository.SchoolYears
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<List<InscriptionRequestDTO>>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró el ciclo lectivo.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al consultar solicitudes de inscripción: {ex.Message}");
                 return new ResponseDTO<List<InscriptionRequestDTO>> { StatusCode = HttpStatusCode.InternalServerError, Message = "Error al obtener las solicitudes.", Object = null };
             }
@@ -167,24 +180,24 @@ namespace Repositorio.Repository.SchoolYears
 
         public async Task<ResponseDTO<string>> ReviewInscriptionRequests(long schoolYearId, ReviewInscriptionRequestsDTO review)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
-                await using var transaction = await context.Database.BeginTransactionAsync();
                 if (review?.Decisions == null || review.Decisions.Count == 0)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "No hay decisiones para guardar.", Object = null };
+                    throw new Exception("BusinessRule_000");
 
                 if (review.Decisions.Select(decision => decision.FileDivisionId).Distinct().Count() != review.Decisions.Count
                     || review.Decisions.Any(decision => decision.Status is not (EnumFileDivisionAdmitedStatus.Pendiente or EnumFileDivisionAdmitedStatus.Aceptado or EnumFileDivisionAdmitedStatus.Rechazado)))
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.BadRequest, Message = "La solicitud contiene decisiones inválidas o repetidas.", Object = null };
+                    throw new Exception("BusinessRule_001");
 
-                var schoolYear = await context.SchoolYears.AsNoTracking()
+                var schoolYear = await bbdd.SchoolYears.AsNoTracking()
                     .Where(year => year.Id == schoolYearId && year.state)
                     .Select(year => new { year.CurriculumId, year.SchoolYearNumber, year.EndDate })
                     .FirstOrDefaultAsync();
                 if (schoolYear == null)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.NotFound, Message = "No se encontró el ciclo lectivo.", Object = null };
+                    throw new Exception("BusinessRule_002");
 
-                var schoolYearIds = await context.SchoolYears.AsNoTracking()
+                var schoolYearIds = await bbdd.SchoolYears.AsNoTracking()
                     .Where(year => year.CurriculumId == schoolYear.CurriculumId && year.SchoolYearNumber == schoolYear.SchoolYearNumber && year.state)
                     .Select(year => year.Id)
                     .ToListAsync();
@@ -192,34 +205,67 @@ namespace Repositorio.Repository.SchoolYears
                 {
                     await RejectPendingRequestsAsync(schoolYearIds);
                     await transaction.CommitAsync();
-                    return new ResponseDTO<string>
-                    {
-                        StatusCode = HttpStatusCode.Conflict,
-                        Message = "El período de inscripción finalizó. Las solicitudes pendientes fueron rechazadas automáticamente y solo se pueden consultar.",
-                        Object = null
-                    };
+                    throw new Exception("BusinessRule_003");
                 }
 
                 var decisionIds = review.Decisions.Select(decision => decision.FileDivisionId).ToList();
-                var requestsToUpdate = await context.FileDivisions
+                var requestsToUpdate = await bbdd.FileDivisions
                     .Where(request => request.state && decisionIds.Contains(request.Id)
                         && schoolYearIds.Contains(request.Division!.SchoolYearId))
                     .ToListAsync();
 
                 if (requestsToUpdate.Count != review.Decisions.Count)
-                    return new ResponseDTO<string> { StatusCode = HttpStatusCode.Conflict, Message = "Una o más solicitudes ya fueron revisadas o no pertenecen a este ciclo lectivo.", Object = null };
+                    throw new Exception("BusinessRule_004");
 
                 foreach (var request in requestsToUpdate)
                 {
                     request.FileDivisionAdmitedStatus = review.Decisions.First(decision => decision.FileDivisionId == request.Id).Status;
                 }
 
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
                 await transaction.CommitAsync();
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.OK, Message = "Cambios de inscripción guardados con éxito.", Object = "Cambios guardados." };
             }
             catch (Exception ex)
             {
+
+                await transaction.RollbackAsync();
+                if (ex.Message == "BusinessRule_000")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No hay decisiones para guardar.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_001")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "La solicitud contiene decisiones inválidas o repetidas.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_002")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "No se encontró el ciclo lectivo.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_003")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "El período de inscripción finalizó. Las solicitudes pendientes fueron rechazadas automáticamente y solo se pueden consultar.",
+                        Object = null
+                    };
+                if (ex.Message == "BusinessRule_004")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Una o más solicitudes ya fueron revisadas o no pertenecen a este ciclo lectivo.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al guardar decisiones de inscripción: {ex.Message}");
                 return new ResponseDTO<string> { StatusCode = HttpStatusCode.InternalServerError, Message = "Error al guardar las decisiones de inscripción.", Object = null };
             }
@@ -227,7 +273,7 @@ namespace Repositorio.Repository.SchoolYears
 
         private async Task<int> RejectPendingRequestsAsync(IReadOnlyCollection<long> schoolYearIds)
         {
-            var pendingRequests = await context.FileDivisions
+            var pendingRequests = await bbdd.FileDivisions
                 .Where(request => request.state
                     && schoolYearIds.Contains(request.Division!.SchoolYearId)
                     && request.FileDivisionAdmitedStatus == EnumFileDivisionAdmitedStatus.Pendiente)
@@ -237,7 +283,7 @@ namespace Repositorio.Repository.SchoolYears
                 request.FileDivisionAdmitedStatus = EnumFileDivisionAdmitedStatus.Rechazado;
 
             if (pendingRequests.Count > 0)
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
 
             return pendingRequests.Count;
         }

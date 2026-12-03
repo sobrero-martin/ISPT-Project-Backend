@@ -12,15 +12,15 @@ public class TeacherRepository : PersonRepository, ITeacherRepository
 {
     private readonly AppDbContext bbdd;
     private readonly UserManager<IdentityUser> userManager;
-    
-    public TeacherRepository(AppDbContext bbdd, UserManager<IdentityUser> userManager, IEmailService emailService) : 
+
+    public TeacherRepository(AppDbContext bbdd, UserManager<IdentityUser> userManager, IEmailService emailService) :
         base(bbdd, userManager, "Docente", "docente", "docentes", emailService)
     {
         this.bbdd = bbdd;
         this.userManager = userManager;
     }
-    
-    public async Task<ResponseDTO<List<TeacherDTO>>> GetAllTeachers()
+
+    public async Task<ResponseDTO<List<TeacherReadDTO>>> GetAllTeachers()
     {
         try
         {
@@ -30,7 +30,7 @@ public class TeacherRepository : PersonRepository, ITeacherRepository
             var people = await bbdd.People
                 .AsNoTracking()
                 .Where(p => peopleId.Contains(p.UserId))
-                .Select(p => new TeacherDTO()
+                .Select(p => new TeacherReadDTO()
                 {
                     Id = p.Id,
                     Firstname = p.Firstname,
@@ -39,7 +39,7 @@ public class TeacherRepository : PersonRepository, ITeacherRepository
                 })
                 .ToListAsync();
 
-            return new ResponseDTO<List<TeacherDTO>>()
+            return new ResponseDTO<List<TeacherReadDTO>>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Listado de docentes obtenido con éxito!",
@@ -49,11 +49,11 @@ public class TeacherRepository : PersonRepository, ITeacherRepository
         catch (Exception e)
         {
             Console.WriteLine($"Error al intentar obtener el listado de docentes: " + e.Message);
-            return new ResponseDTO<List<TeacherDTO>>()
+            return new ResponseDTO<List<TeacherReadDTO>>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar obtener el listado de docentes!",
-                Object = null
+                Object = null,
             };
         }
     }

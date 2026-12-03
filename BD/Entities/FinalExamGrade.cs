@@ -1,11 +1,11 @@
-﻿using DTO.ENUM;
+using DTO.ENUM;
 using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace BD.Entidades
+namespace BD.Entities
 {
-    public class FinalExamGrade : BaseEntity
+    public class FinalExamGrade : BaseEntityWithoutId
     {
         public long FinalExamId { get; set; }
         public FinalExam? FinalExam { get; set; }

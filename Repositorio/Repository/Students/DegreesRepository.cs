@@ -1,6 +1,6 @@
 using System.Net;
 using BD;
-using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.StudentsDTO;
 using Microsoft.EntityFrameworkCore;
@@ -11,24 +11,24 @@ namespace Repositorio.Repository;
 public class DegreesRepository : IDegreesRepository
 {
     private readonly AppDbContext bbdd;
-    
-    public DegreesRepository(AppDbContext bbdd) 
+
+    public DegreesRepository(AppDbContext bbdd)
     {
         this.bbdd = bbdd;
     }
 
-    public async Task<ResponseDTO<List<DegreeDTO>>> GetDegreesByPersonId(long id)
+    public async Task<ResponseDTO<List<DegreeReadDTO>>> GetDegreesByPersonId(long id)
     {
         try
         {
-            var degreeList = await bbdd.Degrees.Where(d => d.PersonId == id).Select(d => new DegreeDTO()
+            var degreeList = await bbdd.Degrees.Where(d => d.PersonId == id).Select(d => new DegreeReadDTO()
             {
                 Id = d.Id,
-                personId =  d.PersonId,
-                Name =  d.TitleName
+                PersonId = d.PersonId,
+                Name = d.TitleName
             }).ToListAsync();
 
-            return new ResponseDTO<List<DegreeDTO>>()
+            return new ResponseDTO<List<DegreeReadDTO>>()
             {
                 StatusCode = HttpStatusCode.OK,
                 Message = "¡Operación éxitosa!",
@@ -38,26 +38,26 @@ public class DegreesRepository : IDegreesRepository
         catch (Exception e)
         {
             Console.WriteLine("Error al intentar obtener el listado de títulos/certificados: " + e.Message);
-            return new ResponseDTO<List<DegreeDTO>>()
+            return new ResponseDTO<List<DegreeReadDTO>>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = $"¡Hubo un error al intentar obtener el listado de títulos/certificados!",
-                Object = null
+                Object = null,
             };
         }
     }
 
-    public async Task<ResponseDTO<string>> createDegree(DegreeDTO degreeDTO)
+    public async Task<ResponseDTO<string>> createDegree(DegreePostDTO degreeDTO)
     {
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
         {
             bbdd.Degrees.Add(new Degree()
             {
-                PersonId = degreeDTO.personId,
+                PersonId = degreeDTO.PersonId,
                 TitleName = degreeDTO.Name
             });
-            
+
             await bbdd.SaveChangesAsync();
             await transaction.CommitAsync();
 
@@ -76,7 +76,7 @@ public class DegreesRepository : IDegreesRepository
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = "¡Hubo un error al intentar crear el título!",
-                Object = null
+                Object = null,
             };
         }
     }
@@ -88,7 +88,7 @@ public class DegreesRepository : IDegreesRepository
         {
             var degree = await bbdd.Degrees.FindAsync(id);
             if (degree == null) throw new Exception("El título/certificado que desea borrar no existe.");
-            
+
             bbdd.Degrees.Remove(degree);
             await bbdd.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -108,7 +108,7 @@ public class DegreesRepository : IDegreesRepository
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 Message = $"¡Hubo un error al intentar eliminar un título!",
-                Object = null
+                Object = null,
             };
         }
     }

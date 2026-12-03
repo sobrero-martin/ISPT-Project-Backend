@@ -1,4 +1,4 @@
-﻿using BD.Entidades;
+using BD.Entities;
 using DTO.ENUM;
 using System;
 using System.Collections.Generic;
@@ -6,13 +6,8 @@ using System.Text;
 
 namespace BD.Entities
 {
-    public class IEFIGrade : IAuditableEntity
+    public class IEFIGrade : BaseEntityWithoutId
     {
-        public DateTime CreatedAt { get; set; }
-        public DateTime? UpdatedAt { get; set; }
-        public Guid CreatedBy { get; set; }
-        public Guid? UpdatedBy { get; set; }
-
         public long IEFIId{ get; set; }
         public IEFI? IEFI { get; set; }
 

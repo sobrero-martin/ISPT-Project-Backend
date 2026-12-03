@@ -1,11 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using DTO.ENUM;
 
-namespace BD.Entidades
+namespace BD.Entities
 {
-    public class Attendance : BaseEntity
+    public class Attendance : BaseEntityWithoutId
     {
         public long FileDivisionId { get; set; }
         public FileDivision FileDivision { get; set; }

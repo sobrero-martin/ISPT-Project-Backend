@@ -1,6 +1,6 @@
 using DTO.ENUM;
 
-namespace BD.Entidades;
+namespace BD.Entities;
 
 public class TeacherDivision : BaseEntity
 {

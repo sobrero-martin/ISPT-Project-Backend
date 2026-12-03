@@ -1,5 +1,5 @@
-﻿using BD;
-using BD.Entidades;
+using BD;
+using BD.Entities;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using Microsoft.EntityFrameworkCore;
@@ -13,35 +13,30 @@ namespace Repositorio.Repository.Careers
 {
     public class DivisionTemplateRepository : IDivisionTemplateRepository
     {
-        private readonly AppDbContext context;
+        private readonly AppDbContext bbdd;
 
-        public DivisionTemplateRepository(AppDbContext context)
+        public DivisionTemplateRepository(AppDbContext bbdd)
         {
-            this.context = context;
+            this.bbdd = bbdd;
         }
 
-        public async Task<ResponseDTO<List<DivisionTemplateDTO>>> GetBySubject(long subjectId)
+        public async Task<ResponseDTO<List<DivisionTemplateReadDTO>>> GetBySubject(long subjectId)
         {
             try
             {
-                var subject = await context.Set<Subject>()
+                var subject = await bbdd.Set<Subject>()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(c => c.Id == subjectId);
 
                 if (subject == null)
                 {
-                    return new ResponseDTO<List<DivisionTemplateDTO>>
-                    {
-                        StatusCode = System.Net.HttpStatusCode.NotFound,
-                        Object = null,
-                        Message = "Espacio curricular no encontrado."
-                    };
+                    throw new Exception("NotFound");
                 }
 
-                var divisionTemplates = await context.Set<DivisionTemplate>()
+                var divisionTemplates = await bbdd.Set<DivisionTemplate>()
                     .AsNoTracking()
                     .Where(s => s.SubjectId == subjectId)
-                    .Select(s => new DivisionTemplateDTO
+                    .Select(s => new DivisionTemplateReadDTO
                     {
                         Id = s.Id,
                         Name = s.Name,
@@ -49,20 +44,29 @@ namespace Repositorio.Repository.Careers
                     })
                     .ToListAsync();
 
-                return new ResponseDTO<List<DivisionTemplateDTO>>
+                return new ResponseDTO<List<DivisionTemplateReadDTO>>
                 {
-                    StatusCode = System.Net.HttpStatusCode.OK,
+                    StatusCode = HttpStatusCode.OK,
                     Object = divisionTemplates,
                     Message = "Plantillas de división obtenidas exitosamente."
                 };
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "NotFound")
+                    return new ResponseDTO<List<DivisionTemplateReadDTO>>
+                    {
+                        StatusCode = HttpStatusCode.BadRequest,
+                        Message = "Espacio curricular no encontrado.",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener divisiones por espacio curricular: {ex.Message}");
 
-                return new ResponseDTO<List<DivisionTemplateDTO>>
+                return new ResponseDTO<List<DivisionTemplateReadDTO>>
                 {
-                    StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                    StatusCode = HttpStatusCode.InternalServerError,
                     Object = null,
                     Message = "Ocurrió un error al obtener las plantillas de división."
                 };
@@ -71,9 +75,10 @@ namespace Repositorio.Repository.Careers
 
         public async Task<ResponseDTO<string>> Post(long subjectId)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
-                var subjectExists = await context.Set<Subject>()
+                var subjectExists = await bbdd.Set<Subject>()
                     .AnyAsync(s => s.Id == subjectId);
 
                 if (!subjectExists)
@@ -81,7 +86,7 @@ namespace Repositorio.Repository.Careers
                     throw new Exception("SubjectNotFound");
                 }
 
-                var lastTemplate = await context.Set<DivisionTemplate>()
+                var lastTemplate = await bbdd.Set<DivisionTemplate>()
                     .Where(d => d.SubjectId == subjectId)
                     .OrderByDescending(d => d.Name)
                     .FirstOrDefaultAsync();
@@ -97,25 +102,27 @@ namespace Repositorio.Repository.Careers
                     TemplateState = true
                 };
 
-                context.Set<DivisionTemplate>().Add(divisionTemplate);
-                await context.SaveChangesAsync();
+                bbdd.Set<DivisionTemplate>().Add(divisionTemplate);
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
                 {
-                    StatusCode = System.Net.HttpStatusCode.Created,
+                    StatusCode = HttpStatusCode.Created,
                     Object = $"Plantilla de división {divisionTemplate.Name} creada exitosamente.",
                     Message = "Operación exitosa."
                 };
             }
             catch (Exception ex)
             {
+                await transaction.RollbackAsync();
                 Console.WriteLine($"Error al crear plantilla de división: {ex.Message}");
 
                 if (ex.Message == "SubjectNotFound")
                 {
                     return new ResponseDTO<string>
                     {
-                        StatusCode = System.Net.HttpStatusCode.NotFound,
+                        StatusCode = HttpStatusCode.NotFound,
                         Object = null,
                         Message = "Espacio curricular no encontrado."
                     };
@@ -123,26 +130,27 @@ namespace Repositorio.Repository.Careers
 
                 return new ResponseDTO<string>
                 {
-                    StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                    StatusCode = HttpStatusCode.InternalServerError,
                     Object = null,
                     Message = "Ocurrió un error al crear la plantilla de división."
                 };
             }
+
         }
 
         public async Task<ResponseDTO<string>> ChangeStatus(long divisionTemplateId)
         {
-            using var transaction = await context.Database.BeginTransactionAsync();
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 Console.WriteLine($"Division template: {divisionTemplateId}");
-                var divisionTemplate = await context.DivisionTemplates.FirstOrDefaultAsync(d => d.Id == divisionTemplateId);
+                var divisionTemplate = await bbdd.DivisionTemplates.FirstOrDefaultAsync(d => d.Id == divisionTemplateId);
 
                 if (divisionTemplate == null) throw new Exception("SubjectNotFound");
-                
+
                 divisionTemplate.TemplateState = !divisionTemplate.TemplateState;
-                await context.SaveChangesAsync();
-                
+                await bbdd.SaveChangesAsync();
+
                 await transaction.CommitAsync();
                 return new ResponseDTO<string>()
                 {
@@ -165,12 +173,12 @@ namespace Repositorio.Repository.Careers
                         Message = "División no encontrada."
                     };
                 }
-                
+
                 return new ResponseDTO<string>()
                 {
                     StatusCode = HttpStatusCode.InternalServerError,
                     Message = "¡Hubo un error al intentar cambiar el estado de la división!",
-                    Object = null
+                    Object = null,
                 };
             }
         }

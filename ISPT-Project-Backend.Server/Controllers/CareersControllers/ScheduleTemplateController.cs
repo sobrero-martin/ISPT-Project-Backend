@@ -1,4 +1,4 @@
-﻿using DTO.DTOs.CareerDTO;
+using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,16 +19,15 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpGet("{divisionTemplateId:long}")]
         [Authorize(Roles = "Directivo,Preceptor")]
-        public async Task<ActionResult<ResponseDTO<List<ScheduleTemplateDTO>>>> GetByDivisionTemplateId(long divisionTemplateId)
+        public async Task<ActionResult<ResponseDTO<List<ScheduleTemplateReadDTO>>>> GetByDivisionTemplateId(long divisionTemplateId)
         {
             var response = await scheduleTemplateRepository.GetByDivisionTemplateId(divisionTemplateId);
-
             return StatusCode((int)response.StatusCode, response);
         }
 
         [HttpGet("getById/{scheduleTemplateId:long}")]
         [Authorize(Roles = "Directivo,Preceptor")]
-        public async Task<ActionResult<ResponseDTO<ScheduleTemplateDTO>>> GetById(long scheduleTemplateId)
+        public async Task<ActionResult<ResponseDTO<ScheduleTemplateReadDTO>>> GetById(long scheduleTemplateId)
         {
             var response = await scheduleTemplateRepository.GetById(scheduleTemplateId);
             return StatusCode((int)response.StatusCode, response);
@@ -48,7 +47,6 @@ namespace ISPT_Project_Backend.Server.Controllers
         public async Task<ActionResult<ResponseDTO<string>>> Put(long scheduleTemplateId, ScheduleTemplatePostDTO scheduleTemplateDTO)
         {
             var response = await scheduleTemplateRepository.Update(scheduleTemplateId, scheduleTemplateDTO);
-
             return StatusCode((int)response.StatusCode, response);
         }
     }

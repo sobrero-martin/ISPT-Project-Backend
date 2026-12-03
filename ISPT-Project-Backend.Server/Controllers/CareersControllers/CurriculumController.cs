@@ -1,4 +1,4 @@
-﻿using BD.Entidades;
+using BD.Entities;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using Microsoft.AspNetCore.Authorization;
@@ -18,32 +18,28 @@ namespace ISPT_Project_Backend.Server.Controllers
             this.curriculumRepository = curriculumRepository;
         }
 
-
         [HttpGet("career/{careerId:long}")]
         [Authorize(Roles = "Directivo,Preceptor")]
-        public async Task<ActionResult<ResponseDTO<List<CurriculumDTO>>>> GetByCareer(long careerId)
+        public async Task<ActionResult<ResponseDTO<List<CurriculumReadDTO>>>> GetByCareer(long careerId)
         {
             var response = await curriculumRepository.GetByCareer(careerId);
-
             return StatusCode((int)response.StatusCode, response);
         }
 
         [HttpGet("{id:long}")]
         [Authorize(Roles = "Directivo,Preceptor")]
-        public async Task<ActionResult<ResponseDTO<CurriculumDTO>>> GetById(long id)
+        public async Task<ActionResult<ResponseDTO<CurriculumReadDTO>>> GetById(long id)
         {
             var response = await curriculumRepository.GetById(id);
-
             return StatusCode((int)response.StatusCode, response);
         }
 
         [HttpPost]
         [Authorize(Roles = "Directivo")]
-        public async Task<ActionResult<ResponseDTO<CurriculumDTO>>> Post(CurriculumPostDTO curriculumPostDTO)
+        public async Task<ActionResult<ResponseDTO<CurriculumReadDTO>>> Post(CurriculumPostDTO curriculumPostDTO)
         {
-                var response = await curriculumRepository.Post(curriculumPostDTO);
-
-                return StatusCode((int)response.StatusCode, response);
+            var response = await curriculumRepository.Post(curriculumPostDTO);
+            return StatusCode((int)response.StatusCode, response);
         }
 
         [HttpPut("{id:long}")]

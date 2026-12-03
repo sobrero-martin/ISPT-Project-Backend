@@ -18,7 +18,7 @@ public class TokenService : ITokenService
         this.configuration = configuration;
         JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
     }
-    
+
     public string GenerateAccessToken(IEnumerable<Claim> claims)
     {
         try
@@ -65,8 +65,8 @@ public class TokenService : ITokenService
 
         var tokenHandler = new JwtSecurityTokenHandler();
         var principal = tokenHandler.ValidateToken(token, tokenValidationParameters, out SecurityToken securityToken);
-        
-        if (securityToken is not JwtSecurityToken jwtSecurityToken || 
+
+        if (securityToken is not JwtSecurityToken jwtSecurityToken ||
             !jwtSecurityToken.Header.Alg.Equals(SecurityAlgorithms.HmacSha256, StringComparison.InvariantCultureIgnoreCase))
             throw new SecurityTokenException("Token inválido");
 

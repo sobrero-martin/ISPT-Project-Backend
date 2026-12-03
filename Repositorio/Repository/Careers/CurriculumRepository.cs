@@ -1,5 +1,5 @@
-﻿using BD;
-using BD.Entidades;
+using BD;
+using BD.Entities;
 using DTO.DTOs.CareerDTO;
 using DTO.DTOs.DTO_Response;
 using Microsoft.EntityFrameworkCore;
@@ -12,35 +12,27 @@ namespace Repositorio.Repository.Careers
 {
     public class CurriculumRepository : ICurriculumRepository
     {
-        private readonly AppDbContext context;
+        private readonly AppDbContext bbdd;
 
-        public CurriculumRepository(AppDbContext context)
+        public CurriculumRepository(AppDbContext bbdd)
         {
-            this.context = context;
+            this.bbdd = bbdd;
         }
 
-        public async Task<ResponseDTO<List<CurriculumDTO>>> GetByCareer(long careerId)
+        public async Task<ResponseDTO<List<CurriculumReadDTO>>> GetByCareer(long careerId)
         {
             try
             {
-                var career = await context.Set<Career>()
+                var career = await bbdd.Set<Career>()
                     .AsNoTracking()
                     .FirstOrDefaultAsync(c => c.Id == careerId);
 
-                if (career == null)
-                {
-                    return new ResponseDTO<List<CurriculumDTO>>
-                    {
-                        StatusCode = System.Net.HttpStatusCode.NotFound,
-                        Object = null,
-                        Message = "Carrera no encontrada"
-                    };
-                }
+                if (career == null) throw new Exception("NotFound");
 
-                var curriculum = await context.Set<Curriculum>()
+                var curriculum = await bbdd.Set<Curriculum>()
                     .AsNoTracking()
                     .Where(c => c.CareerId == careerId)
-                    .Select(c => new CurriculumDTO
+                    .Select(c => new CurriculumReadDTO
                     {
                         Id = c.Id,
                         Resolution = c.Resolution,
@@ -50,7 +42,7 @@ namespace Repositorio.Repository.Careers
                     })
                     .ToListAsync();
 
-                return new ResponseDTO<List<CurriculumDTO>>
+                return new ResponseDTO<List<CurriculumReadDTO>>
                 {
                     StatusCode = System.Net.HttpStatusCode.OK,
                     Object = curriculum,
@@ -59,9 +51,17 @@ namespace Repositorio.Repository.Careers
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error al obtener los planes de estudio para la carrera con ID {careerId}: {ex.Message}");
 
-                return new ResponseDTO<List<CurriculumDTO>>
+                if (ex.Message == "NotFound")
+                    return new ResponseDTO<List<CurriculumReadDTO>>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.NotFound,
+                        Message = "Carrera no encontrada.",
+                        Object = null
+                    };
+
+                Console.WriteLine($"Error al obtener los planes de estudio para la carrera con ID {careerId}: {ex.Message}");
+                return new ResponseDTO<List<CurriculumReadDTO>>
                 {
                     StatusCode = System.Net.HttpStatusCode.InternalServerError,
                     Object = null,
@@ -72,14 +72,14 @@ namespace Repositorio.Repository.Careers
             }
         }
 
-        public async Task<ResponseDTO<CurriculumDTO>> GetById (long id)
+        public async Task<ResponseDTO<CurriculumReadDTO>> GetById(long id)
         {
             try
             {
-                var curriculum = await context.Set<Curriculum>()
+                var curriculum = await bbdd.Set<Curriculum>()
                     .AsNoTracking()
                     .Where(c => c.Id == id)
-                    .Select(c => new CurriculumDTO
+                    .Select(c => new CurriculumReadDTO
                     {
                         Id = c.Id,
                         Resolution = c.Resolution,
@@ -89,17 +89,9 @@ namespace Repositorio.Repository.Careers
                     })
                     .FirstOrDefaultAsync();
 
-                if (curriculum == null)
-                {
-                    return new ResponseDTO<CurriculumDTO>
-                    {
-                        StatusCode = System.Net.HttpStatusCode.NotFound,
-                        Object = null,
-                        Message = "Plan de estudio no encontrado"
-                    };
-                }
+                if (curriculum == null) throw new Exception("NotFound");
 
-                return new ResponseDTO<CurriculumDTO>
+                return new ResponseDTO<CurriculumReadDTO>
                 {
                     StatusCode = System.Net.HttpStatusCode.OK,
                     Message = "Plan de estudio obtenido exitosamente",
@@ -108,8 +100,17 @@ namespace Repositorio.Repository.Careers
             }
             catch (Exception ex)
             {
+
+                if (ex.Message == "NotFound")
+                    return new ResponseDTO<CurriculumReadDTO>
+                    {
+                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        Message = "Plan de estudio no encontrado",
+                        Object = null
+                    };
+
                 Console.WriteLine($"Error al obtener el plan de estudio: {ex.Message}");
-                return new ResponseDTO<CurriculumDTO>
+                return new ResponseDTO<CurriculumReadDTO>
                 {
                     StatusCode = System.Net.HttpStatusCode.InternalServerError,
                     Object = null,
@@ -121,6 +122,7 @@ namespace Repositorio.Repository.Careers
 
         public async Task<ResponseDTO<string>> Post(CurriculumPostDTO curriculumPostDTO)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 var curriculumEntity = new Curriculum
@@ -131,8 +133,9 @@ namespace Repositorio.Repository.Careers
                     EndDate = curriculumPostDTO.EndDate,
                     CareerId = curriculumPostDTO.CareerId
                 };
-                await context.Set<Curriculum>().AddAsync(curriculumEntity);
-                await context.SaveChangesAsync();
+                await bbdd.Set<Curriculum>().AddAsync(curriculumEntity);
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
                 {
@@ -143,6 +146,7 @@ namespace Repositorio.Repository.Careers
             }
             catch (Exception ex)
             {
+                await transaction.RollbackAsync();
                 Console.WriteLine($"Error al crear el plan de estudio: {ex.Message}");
 
                 if (ex.InnerException != null && ex.InnerException.Message.Contains("Duplicate entry"))
@@ -162,10 +166,12 @@ namespace Repositorio.Repository.Careers
                     Message = "Ocurrió un error al crear el plan de estudio"
                 };
             }
+
         }
 
         public async Task<ResponseDTO<string>> Put(long id, CurriculumPostDTO curriculumPostDTO)
         {
+            using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
                 if (id != curriculumPostDTO.Id)
@@ -173,23 +179,24 @@ namespace Repositorio.Repository.Careers
                     throw new Exception("idMismatch");
                 }
 
-                var existingCurriculum = await context.Set<Curriculum>().FirstOrDefaultAsync(c => c.Id == id);
+                var existingCurriculum = await bbdd.Set<Curriculum>().FirstOrDefaultAsync(c => c.Id == id);
 
                 if (existingCurriculum == null)
                 {
                     throw new Exception("curriculumNotFound");
                 }
 
-                if (context.Curriculums.Any(x => x.Id != curriculumPostDTO.Id && 
-                                                 x.Resolution == curriculumPostDTO.Resolution && x.CareerId == curriculumPostDTO.CareerId)) 
+                if (bbdd.Curriculums.Any(x => x.Id != curriculumPostDTO.Id &&
+                                                 x.Resolution == curriculumPostDTO.Resolution && x.CareerId == curriculumPostDTO.CareerId))
                     throw new Exception("Duplicate entry");
 
                 existingCurriculum.Resolution = curriculumPostDTO.Resolution;
                 existingCurriculum.Duration = curriculumPostDTO.Duration;
                 existingCurriculum.VigencyDate = curriculumPostDTO.VigencyDate;
-                if(curriculumPostDTO.EndDate != null) existingCurriculum.EndDate = (DateTime) curriculumPostDTO.EndDate;
+                if (curriculumPostDTO.EndDate != null) existingCurriculum.EndDate = (DateTime)curriculumPostDTO.EndDate;
 
-                await context.SaveChangesAsync();
+                await bbdd.SaveChangesAsync();
+                await transaction.CommitAsync();
 
                 return new ResponseDTO<string>
                 {
@@ -198,10 +205,11 @@ namespace Repositorio.Repository.Careers
                     Message = "Operación exitosa."
                 };
             }
-            catch (Exception ex) 
-            { 
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
                 Console.WriteLine($"Error al actualizar el plan de estudio: {ex.Message}");
-                
+
                 if (ex.Message.Contains("Duplicate entry"))
                 {
                     return new ResponseDTO<string>
@@ -211,8 +219,8 @@ namespace Repositorio.Repository.Careers
                         Message = "La resolución ya está registrada para esta carrera."
                     };
                 }
-                
-                if(ex.Message == "idMismatch")
+
+                if (ex.Message == "idMismatch")
                 {
                     return new ResponseDTO<string>
                     {
@@ -222,7 +230,7 @@ namespace Repositorio.Repository.Careers
                     };
                 }
 
-                if(ex.Message == "curriculumNotFound")
+                if (ex.Message == "curriculumNotFound")
                 {
                     return new ResponseDTO<string>
                     {
@@ -231,7 +239,7 @@ namespace Repositorio.Repository.Careers
                         Message = "Plan de estudio no encontrado"
                     };
                 }
-                
+
                 return new ResponseDTO<string>
                 {
                     StatusCode = System.Net.HttpStatusCode.InternalServerError,
@@ -239,6 +247,7 @@ namespace Repositorio.Repository.Careers
                     Message = "Ocurrió un error al actualizar el plan de estudio"
                 };
             }
+
 
         }
     }

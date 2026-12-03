@@ -1,4 +1,4 @@
-﻿using DTO.DTOs.CareerDTO;
+using DTO.DTOs.CareerDTO;
 using DTO.ENUM;
 using System;
 using System.Collections.Generic;

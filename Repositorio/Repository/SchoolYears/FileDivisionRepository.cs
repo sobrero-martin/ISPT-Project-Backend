@@ -67,7 +67,6 @@ namespace Repositorio.Repository.SchoolYears
                     DivisionId = studentFileDivisionDTO.DivisionId,
                     FileDivisionAdmitedStatus = EnumFileDivisionAdmitedStatus.Aceptado,
                     FileDivisionObservations = null,
-                    CreatedBy = studentFileDivisionDTO.CreatedBy ?? Guid.Empty,
                 };
                 context.Set<FileDivision>().Add(fileDivisionEntity);
                 await context.SaveChangesAsync();

@@ -26,6 +26,7 @@ namespace ISPT_Project_Backend.Server.Controllers
         }
 
         [HttpPost]
+        [Authorize]
         public async Task<IActionResult> PostFileDivision(StudentFileDivisionPostDTO studentFileDivisionDTO)
         {
             var response = await fileDivisionRepository.Post(studentFileDivisionDTO);

@@ -1136,11 +1136,23 @@ namespace BD.Migrations
 
             modelBuilder.Entity("BD.Entities.DivisionExamRecoveryStudent", b =>
                 {
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("char(36)");
+
                     b.Property<long>("DivisionExamId")
                         .HasColumnType("bigint");
 
                     b.Property<long>("FileDivisionId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("char(36)");
 
                     b.HasKey("DivisionExamId", "FileDivisionId");
 
@@ -1241,6 +1253,12 @@ namespace BD.Migrations
 
             modelBuilder.Entity("BD.Entities.IEFIGrade", b =>
                 {
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("char(36)");
+
                     b.Property<long>("IEFIId")
                         .HasColumnType("bigint");
 
@@ -1252,6 +1270,12 @@ namespace BD.Migrations
 
                     b.Property<int?>("GradeState")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("char(36)");
 
                     b.HasKey("IEFIId", "FileDivisionId");
 

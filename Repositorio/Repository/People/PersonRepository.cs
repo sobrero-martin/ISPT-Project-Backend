@@ -104,8 +104,7 @@ public class PersonRepository : IPersonRepository
                         Email = p.Contact.Email,
                     },
                     Observations = p.Observations,
-                    PracticePlace = p.PracticePlace,
-                    CreatedById = Guid.Empty
+                    PracticePlace = p.PracticePlace
                 }
             };
         }
@@ -227,7 +226,6 @@ public class PersonRepository : IPersonRepository
 
             Person p = new()
             {
-                CreatedBy = personDTO.CreatedById ?? Guid.Empty,
                 UserId = newUser.Id,
                 CUIL = personDTO.CUIL,
                 Birthdate = personDTO.Birthdate,
@@ -249,7 +247,6 @@ public class PersonRepository : IPersonRepository
                 Department = personDTO.LocationDTO.Department,
                 Province = personDTO.LocationDTO.Province,
                 PersonId = p.Id,
-                CreatedBy = personDTO.CreatedById ?? Guid.Empty,
             };
             bbdd.Locations.Add(l);
 
@@ -260,7 +257,6 @@ public class PersonRepository : IPersonRepository
                 ContactNameEmergency = personDTO.ContactDTO?.ContactNameEmergency,
                 EmergencyNumber = personDTO.ContactDTO?.EmergencyNumber,
                 PersonId = p.Id,
-                CreatedBy = personDTO.CreatedById ?? Guid.Empty,
             };
             bbdd.Contacts.Add(c);
 
@@ -455,21 +451,18 @@ public class PersonRepository : IPersonRepository
             person.Gender = personDTO.Gender;
             person.Observations = personDTO.Observations;
             person.PracticePlace = personDTO.PracticePlace;
-            person.UpdatedBy = personDTO.UpdatedById;
 
             var location = await bbdd.Locations.FirstAsync(l => l.PersonId == person.Id);
             location.Address = personDTO.LocationDTO.Address;
             location.Country = personDTO.LocationDTO.Country;
             location.Department = personDTO.LocationDTO.Department;
             location.Province = personDTO.LocationDTO.Province;
-            location.UpdatedBy = personDTO.UpdatedById;
 
             var contact = await bbdd.Contacts.FirstAsync(c => c.PersonId == person.Id);
             contact.Email = personDTO.ContactDTO?.Email?.Trim();
             contact.PhoneNumber = personDTO.ContactDTO?.PhoneNumber;
             contact.ContactNameEmergency = personDTO.ContactDTO?.ContactNameEmergency;
             contact.EmergencyNumber = personDTO.ContactDTO?.EmergencyNumber;
-            contact.UpdatedBy = personDTO.UpdatedById;
 
             await bbdd.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -532,7 +525,6 @@ public class PersonRepository : IPersonRepository
             if (await EmailAlreadyExists(contactDTO.Email, c.PersonId))
                 throw new Exception("DuplicateEmail");
 
-            c.UpdatedBy = contactDTO.UpdatedById;
             c.Email = contactDTO.Email?.Trim();
             c.PhoneNumber = contactDTO.PhoneNumber;
             c.EmergencyNumber = contactDTO.EmergencyNumber;
@@ -580,7 +572,6 @@ public class PersonRepository : IPersonRepository
                 throw new Exception(
                     "La observación de la persona que se desea actualizar no se puede porque la persona no existe.");
 
-            p.UpdatedBy = observationDTO.UpdatedById;
             p.Observations = observationDTO.Observation;
 
             await bbdd.SaveChangesAsync();

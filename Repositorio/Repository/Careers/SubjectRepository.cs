@@ -165,8 +165,7 @@ namespace Repositorio.Repository.Careers
                     Year = subject.Year,
                     Format = subject.Format,
                     Type = subject.Type,
-                    ContactHour = subject.ContactHour,
-                    CreatedBy = subject.CreatedById ?? Guid.Empty
+                    ContactHour = subject.ContactHour
                 };
 
                 await context.Set<Subject>().AddAsync(newSubject);
@@ -227,7 +226,6 @@ namespace Repositorio.Repository.Careers
                 existingSubject.Format = subject.Format;
                 existingSubject.Type = subject.Type;
                 existingSubject.ContactHour = subject.ContactHour;
-                existingSubject.UpdatedBy = subject.UpdatedById ?? Guid.Empty;
 
                 await context.SaveChangesAsync();
 

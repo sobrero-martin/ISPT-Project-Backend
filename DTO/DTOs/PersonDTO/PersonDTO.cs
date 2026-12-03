@@ -5,8 +5,6 @@ namespace DTO.DTOs.PersonDTO;
 public class PersonDTO
 {
     public long? Id { get; set; }
-    public Guid? CreatedById { get; set; }
-    public Guid? UpdatedById { get; set; }
     
     [Required(AllowEmptyStrings = false)]
     public required string Firstname { get; set; }

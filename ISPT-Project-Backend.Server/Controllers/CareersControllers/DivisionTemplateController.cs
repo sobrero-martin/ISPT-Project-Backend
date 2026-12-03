@@ -29,11 +29,11 @@ namespace ISPT_Project_Backend.Server.Controllers
             return StatusCode((int)response.StatusCode, response);
         }
 
-        [HttpPost("subject/{subjectId:long}/{CreatedById:Guid}")]
+        [HttpPost("subject/{subjectId:long}")]
         [Authorize(Roles = "Directivo")]
-        public async Task<ActionResult<ResponseDTO<DivisionTemplateDTO>>> Post(long subjectId,Guid? CreatedById)
+        public async Task<ActionResult<ResponseDTO<DivisionTemplateDTO>>> Post(long subjectId)
         {
-            var response = await divisionTemplateRepository.Post(subjectId, CreatedById);
+            var response = await divisionTemplateRepository.Post(subjectId);
 
             return StatusCode((int)response.StatusCode, response);
         }

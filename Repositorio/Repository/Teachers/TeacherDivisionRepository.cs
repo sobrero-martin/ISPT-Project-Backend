@@ -252,7 +252,6 @@ public class TeacherDivisionRepository : ITeacherDivisionRepository
                 throw new Exception(
                     "La observación del docente asignado que se desea actualizar no se puede porque no existe.");
 
-            td.UpdatedBy = observationDTO.UpdatedById;
             td.Observations = observationDTO.Observation;
 
             await bbdd.SaveChangesAsync();

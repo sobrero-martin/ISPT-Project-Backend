@@ -5,8 +5,6 @@ namespace DTO.DTOs.TeachersDTO;
 public class TeacherDivisionPostDTO
 {
     public long? Id { get; set; }
-    public Guid? CreatedById { get; set; }
-    public Guid? UpdatedById { get; set; }
     
     public long TeacherId { get; set; }
     public long DivisionId { get; set; }

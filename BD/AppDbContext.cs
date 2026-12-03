@@ -13,8 +13,12 @@ namespace BD
 {
     public class AppDbContext : IdentityDbContext<IdentityUser>
     {
-        public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
-        { }
+        private readonly IAuditActor? auditActor;
+
+        public AppDbContext(DbContextOptions<AppDbContext> options, IAuditActor? auditActor = null) : base(options)
+        {
+            this.auditActor = auditActor;
+        }
 
         public DbSet<Person> People { get; set; }
         public DbSet<Location> Locations { get; set; }
@@ -146,39 +150,52 @@ namespace BD
             );
         }
 
-        public override int SaveChanges()
+        public override int SaveChanges() => SaveChanges(true);
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
             ApplyAuditory();
-            return base.SaveChanges();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
         }
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+            => SaveChangesAsync(true, cancellationToken);
+
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
         {
             ApplyAuditory();
-            return base.SaveChangesAsync(cancellationToken);
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         }
 
         private void ApplyAuditory()
         {
-            var entidades = ChangeTracker.Entries()
-                .Where(x => x.Entity is BaseEntity &&
-                            (x.State == EntityState.Added || x.State == EntityState.Modified));
+            ChangeTracker.DetectChanges();
+            var actorId = auditActor?.GetActorId() ?? AuditActorDefaults.SystemActorId;
+            var now = DateTime.UtcNow;
+            var entries = ChangeTracker.Entries().ToList();
 
-            foreach (var entrada in entidades)
+            foreach (var entry in entries)
             {
-                var entidad = (BaseEntity)entrada.Entity;
-                DateTime fechaActual = DateTime.UtcNow;
+                if (entry.Entity is IAuditableEntity entity)
+                {
+                    if (entry.State == EntityState.Added)
+                    {
+                        entity.CreatedAt = now;
+                        entity.CreatedBy = actorId;
+                        entity.UpdatedAt = null;
+                        entity.UpdatedBy = null;
+                    }
+                    else if (entry.State == EntityState.Modified)
+                    {
+                        entity.UpdatedAt = now;
+                        entity.UpdatedBy = actorId;
+                        entry.Property(nameof(IAuditableEntity.UpdatedAt)).IsModified = true;
+                        entry.Property(nameof(IAuditableEntity.UpdatedBy)).IsModified = true;
+                        entry.Property(nameof(IAuditableEntity.CreatedAt)).IsModified = false;
+                        entry.Property(nameof(IAuditableEntity.CreatedBy)).IsModified = false;
+                    }
+                }
 
-                if (entrada.State == EntityState.Added)
-                {
-                    entidad.CreatedAt = fechaActual;
-                }
-                else if (entrada.State == EntityState.Modified)
-                {
-                    entidad.UpdatedAt = fechaActual;
-                    entrada.Property(nameof(BaseEntity.CreatedAt)).IsModified = false;
-                    entrada.Property(nameof(BaseEntity.CreatedBy)).IsModified = false;
-                }
             }
         }
     }

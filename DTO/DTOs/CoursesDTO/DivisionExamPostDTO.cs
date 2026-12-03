@@ -8,7 +8,6 @@ namespace DTO.DTOs.CoursesDTO
     public class DivisionExamPostDTO
     {
         public long? Id {  get; set; }
-        public Guid? CreatedById { get; set; }
         public long DivisionId { get; set; }
         public DateTime Date { get; set; }
         public EnumExamTypes Type { get; set; }

@@ -34,7 +34,7 @@ public class NewsController : ControllerBase
     public async Task<ActionResult<ResponseDTO<NewsDTO>>> Create(NewsPostDTO newsPostDTO)
     {
         var userId = User.FindFirst("ID")?.Value;
-        if (!Guid.TryParse(userId, out var createdBy))
+        if (!Guid.TryParse(userId, out _))
             return Unauthorized();
 
         var authorPersonId = await dbContext.People
@@ -42,7 +42,7 @@ public class NewsController : ControllerBase
             .Select(person => (long?)person.Id)
             .FirstOrDefaultAsync();
 
-        var response = await newsRepository.Create(newsPostDTO, createdBy, authorPersonId);
+        var response = await newsRepository.Create(newsPostDTO, authorPersonId);
         return StatusCode((int)response.StatusCode, response);
     }
 
@@ -50,11 +50,7 @@ public class NewsController : ControllerBase
     [Authorize(Roles = "Directivo,Preceptor")]
     public async Task<ActionResult<ResponseDTO<string>>> Delete(long id)
     {
-        var userId = User.FindFirst("ID")?.Value;
-        if (!Guid.TryParse(userId, out var deletedBy))
-            return Unauthorized();
-
-        var response = await newsRepository.Delete(id, deletedBy);
+        var response = await newsRepository.Delete(id);
         return StatusCode((int)response.StatusCode, response);
     }
 }

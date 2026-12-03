@@ -129,7 +129,6 @@ namespace Repositorio.Repository.Careers
                     Duration = curriculumPostDTO.Duration,
                     VigencyDate = curriculumPostDTO.VigencyDate,
                     EndDate = curriculumPostDTO.EndDate,
-                    CreatedBy = curriculumPostDTO.CreatedById ?? Guid.Empty,
                     CareerId = curriculumPostDTO.CareerId
                 };
                 await context.Set<Curriculum>().AddAsync(curriculumEntity);
@@ -189,7 +188,6 @@ namespace Repositorio.Repository.Careers
                 existingCurriculum.Duration = curriculumPostDTO.Duration;
                 existingCurriculum.VigencyDate = curriculumPostDTO.VigencyDate;
                 if(curriculumPostDTO.EndDate != null) existingCurriculum.EndDate = (DateTime) curriculumPostDTO.EndDate;
-                existingCurriculum.UpdatedBy = curriculumPostDTO.UpdatedById ?? Guid.Empty;
 
                 await context.SaveChangesAsync();
 

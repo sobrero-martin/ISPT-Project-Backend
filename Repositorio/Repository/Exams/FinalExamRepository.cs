@@ -506,7 +506,6 @@ namespace Repositorio.Repository.Exams
                 var examDto = new FinalExamPostDTO
                 {
                     Id = exam.Id,
-                    CreatedById = exam.CreatedBy,
                     SubjectId = exam.SubjectId,
                     Date = exam.Date,
                     Time = exam.Time,
@@ -548,7 +547,6 @@ namespace Repositorio.Repository.Exams
                 var finalExamEntity = new FinalExam
                 {
                     Id = exam.Id,
-                    CreatedBy = exam.CreatedById ?? Guid.Empty,
                     SubjectId = exam.SubjectId,
                     Date = exam.Date,
                     Time = exam.Time,
@@ -561,7 +559,6 @@ namespace Repositorio.Repository.Exams
 
                 context.FinalExamTribunals.Add(new FinalExamTribunal()
                 {
-                    CreatedBy = exam.CreatedById ?? Guid.Empty,
                     FinalExamId = finalExamEntity.Id,
                     FinalExamTribunalRole = EnumFinalExamTribunalRole.Titular,
                     PersonId = exam.Tribunal.PresidentId
@@ -571,7 +568,6 @@ namespace Repositorio.Repository.Exams
                 {
                     context.FinalExamTribunals.Add(new FinalExamTribunal()
                     {
-                        CreatedBy = exam.CreatedById ?? Guid.Empty,
                         FinalExamId = finalExamEntity.Id,
                         FinalExamTribunalRole = EnumFinalExamTribunalRole.Vocal,
                         PersonId = (long)exam.Tribunal.Vocal1Id
@@ -582,7 +578,6 @@ namespace Repositorio.Repository.Exams
                 {
                     context.FinalExamTribunals.Add(new FinalExamTribunal()
                     {
-                        CreatedBy = exam.CreatedById ?? Guid.Empty,
                         FinalExamId = finalExamEntity.Id,
                         FinalExamTribunalRole = EnumFinalExamTribunalRole.Vocal,
                         PersonId = (long)exam.Tribunal.Vocal2Id
@@ -629,8 +624,6 @@ namespace Repositorio.Repository.Exams
                     };
                 }
 
-                var userGuid = exam.UpdatedById ?? exam.CreatedById ?? Guid.Empty;
-
                 existingExam.SubjectId = exam.SubjectId;
                 existingExam.Date = exam.Date;
                 existingExam.Time = exam.Time;
@@ -647,7 +640,6 @@ namespace Repositorio.Repository.Exams
                 {
                     new()
                     {
-                        CreatedBy = userGuid,
                         FinalExamId = exam.Id,
                         FinalExamTribunalRole = EnumFinalExamTribunalRole.Titular,
                         PersonId = exam.Tribunal.PresidentId
@@ -658,7 +650,6 @@ namespace Repositorio.Repository.Exams
                 {
                     newTribunalList.Add(new FinalExamTribunal
                     {
-                        CreatedBy = userGuid,
                         FinalExamId = exam.Id,
                         FinalExamTribunalRole = EnumFinalExamTribunalRole.Vocal,
                         PersonId = exam.Tribunal.Vocal1Id.Value
@@ -669,7 +660,6 @@ namespace Repositorio.Repository.Exams
                 {
                     newTribunalList.Add(new FinalExamTribunal
                     {
-                        CreatedBy = userGuid,
                         FinalExamId = exam.Id,
                         FinalExamTribunalRole = EnumFinalExamTribunalRole.Vocal,
                         PersonId = exam.Tribunal.Vocal2Id.Value

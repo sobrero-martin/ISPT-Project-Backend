@@ -6,8 +6,13 @@ using System.Text;
 
 namespace BD.Entities
 {
-    public class IEFIGrade
+    public class IEFIGrade : IAuditableEntity
     {
+        public DateTime CreatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+        public Guid CreatedBy { get; set; }
+        public Guid? UpdatedBy { get; set; }
+
         public long IEFIId{ get; set; }
         public IEFI? IEFI { get; set; }
 

@@ -38,7 +38,8 @@ public sealed class NewsExpirationService(
             .Where(news => news.state && news.ExpiresAt.HasValue && news.ExpiresAt.Value <= now)
             .ExecuteUpdateAsync(update => update
                 .SetProperty(news => news.state, false)
-                .SetProperty(news => news.UpdatedAt, now), cancellationToken);
+                .SetProperty(news => news.UpdatedAt, now)
+                .SetProperty(news => news.UpdatedBy, AuditActorDefaults.SystemActorId), cancellationToken);
 
         if (expiredCount > 0)
             logger.LogInformation("Se eliminaron automáticamente {Count} novedades vencidas.", expiredCount);

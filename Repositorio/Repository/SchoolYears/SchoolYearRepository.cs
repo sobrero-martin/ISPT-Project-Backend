@@ -196,7 +196,6 @@ namespace Repositorio.Repository.SchoolYears
                         CurriculumId = schoolYear.CurriculumId,
                         SchoolYearNumber = schoolYear.SchoolYearNumber,
                         YearNumber = yearNum,
-                        CreatedBy = schoolYear.CreatedById ?? Guid.Empty,
                         StartDate = schoolYear.StartDate, 
                         EndDate = schoolYear.EndDate       
                     };
@@ -222,7 +221,6 @@ namespace Repositorio.Repository.SchoolYears
                         DivisionTemplateId = dt.Id,
                         SchoolYearId = schoolYearEntity.Id,
                         DivisionState = "Active",
-                        CreatedBy = schoolYear.CreatedById ?? Guid.Empty,
                     }).ToList();
 
                     await context.Set<Division>().AddRangeAsync(divisions);
@@ -250,7 +248,6 @@ namespace Repositorio.Repository.SchoolYears
                                     Day = st.Day,
                                     StartTime = st.StartTime,
                                     EndTime = st.EndTime,
-                                    CreatedBy = schoolYear.CreatedById ?? Guid.Empty,
                                 });
                             }
                         }

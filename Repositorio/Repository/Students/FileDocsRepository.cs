@@ -118,7 +118,6 @@ public class FileDocsRepository : IFileDocsRepository
             file.DNI = documentation.DNI;
             file.BirthdateDocument = documentation.BirthdateDocument;
             file.Picture = documentation.Picture;
-            file.UpdatedBy = documentation.UpdatedById;
 
             if (documentation.Rows.Any())
             {
@@ -136,7 +135,6 @@ public class FileDocsRepository : IFileDocsRepository
                         entity.CNIRDS = row.CNIRDS;
                         entity.CDA = row.CDA;
                         entity.Cooperative = row.Cooperative;
-                        entity.UpdatedBy = row.UpdatedById;
                     }
                 }
             }
@@ -192,7 +190,6 @@ public class FileDocsRepository : IFileDocsRepository
                 default:
                     bbdd.Documentations.Add(new Documentation
                     {
-                        CreatedBy = DTO.CreatedById ?? Guid.Empty,
                         FileId = DTO.FileId,
                         Date = DTO.Year,
                         CDA = false,

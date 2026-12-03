@@ -68,7 +68,7 @@ public class NewsRepository : INewsRepository
         };
     }
 
-    public async Task<ResponseDTO<NewsDTO>> Create(NewsPostDTO newsPostDTO, Guid createdBy, long? authorPersonId)
+    public async Task<ResponseDTO<NewsDTO>> Create(NewsPostDTO newsPostDTO, long? authorPersonId)
     {
         var title = newsPostDTO.Title.Trim();
         var content = newsPostDTO.Content.Trim();
@@ -86,7 +86,6 @@ public class NewsRepository : INewsRepository
         {
             Title = title,
             Content = content,
-            CreatedBy = createdBy,
             AuthorPersonId = authorPersonId,
             ExpiresAt = newsPostDTO.ExpirationHours.HasValue
                 ? DateTime.UtcNow.AddHours(newsPostDTO.ExpirationHours.Value)
@@ -99,7 +98,7 @@ public class NewsRepository : INewsRepository
         await context.SaveChangesAsync();
 
         var authorName = news.AuthorPerson == null
-            ? await context.Users.Where(user => user.Id == createdBy.ToString()).Select(user => user.UserName).FirstOrDefaultAsync()
+            ? await context.Users.Where(user => user.Id == news.CreatedBy.ToString()).Select(user => user.UserName).FirstOrDefaultAsync()
             : $"{news.AuthorPerson.Firstname} {news.AuthorPerson.Lastname}";
 
         return new ResponseDTO<NewsDTO>
@@ -118,7 +117,7 @@ public class NewsRepository : INewsRepository
         };
     }
 
-    public async Task<ResponseDTO<string>> Delete(long id, Guid deletedBy)
+    public async Task<ResponseDTO<string>> Delete(long id)
     {
         var news = await context.News.FirstOrDefaultAsync(item => item.Id == id && item.state);
         if (news == null)
@@ -132,7 +131,6 @@ public class NewsRepository : INewsRepository
         }
 
         news.state = false;
-        news.UpdatedBy = deletedBy;
         await context.SaveChangesAsync();
 
         return new ResponseDTO<string>

@@ -245,7 +245,6 @@ public class TeacherCourses : ITeacherCourses
             };
 
         enrollment.FileDivisionObservations = observation.Observation;
-        if (observation.UpdatedById.HasValue) enrollment.UpdatedBy = observation.UpdatedById.Value;
         await bbdd.SaveChangesAsync();
 
         return new ResponseDTO<string>

@@ -278,7 +278,6 @@ namespace Repositorio.Repository.Exams
                     Object = new IEFIPostDTO
                     {
                         Id = iefi.Id,
-                        CreatedById = iefi.CreatedBy,
                         DivisionId = iefi.DivisionId,
                         Date = iefi.Date,
                         Time = iefi.Time,
@@ -307,7 +306,6 @@ namespace Repositorio.Repository.Exams
                 var iefiEntity = new IEFI
                 {
                     Id = iefi.Id,
-                    CreatedBy = iefi.CreatedById ?? Guid.Empty,
                     DivisionId = iefi.DivisionId,
                     Date = iefi.Date,
                     Time = iefi.Time,
@@ -359,7 +357,6 @@ namespace Repositorio.Repository.Exams
                 existingIEFI.Time = iefi.Time;
                 existingIEFI.RecordBook = iefi.RecordBook;
                 existingIEFI.PageNumber = iefi.PageNumber;
-                existingIEFI.UpdatedBy = iefi.UpdatedById ?? iefi.CreatedById;
 
                 await context.SaveChangesAsync();
                 await transaction.CommitAsync();

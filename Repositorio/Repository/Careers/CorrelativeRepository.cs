@@ -34,7 +34,6 @@ namespace Repositorio.Repository.Careers
                         {
                             SubjectId = subjectId,
                             SubjectCorrelativeId = change.SubjectCorrelativeId,
-                            CreatedBy = change.CreatedById ?? Guid.Empty,
                             IsMandatory = change.IsMandatory
                         });
                     }

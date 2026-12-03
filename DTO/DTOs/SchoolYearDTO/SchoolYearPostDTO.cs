@@ -7,7 +7,6 @@ namespace DTO.DTOs.SchoolYearDTO
     public class SchoolYearPostDTO
     {
         public long Id { get; set; }
-        public Guid? CreatedById { get; set; }
         public long CurriculumId { get; set; }
         public int SchoolYearNumber { get; set; }
         public List<int> Years { get; set; } = new List<int>();

@@ -134,7 +134,6 @@ public class PositionRepository : PersonRepository, IPositionRepository
                     },
                     Observations = p.Observations,
                     PracticePlace = p.PracticePlace,
-                    CreatedById = Guid.Empty,
                     RoleName = roleName
                 }
             };

@@ -190,8 +190,7 @@ public class FileRepository : IFileRepository
             {
                 Code = filePostDto.Code,
                 StudentId = filePostDto.StudentId,
-                Status = filePostDto.Status,
-                CreatedBy = filePostDto.CreatedById ?? Guid.Empty
+                Status = filePostDto.Status
             };
             bbdd.Files.Add(file);
             await bbdd.SaveChangesAsync();
@@ -200,7 +199,6 @@ public class FileRepository : IFileRepository
             {
                 CurriculumId = filePostDto.CurriculumId,
                 FileId = file.Id,
-                CreatedBy = filePostDto.CreatedById ?? Guid.Empty,
             });
 
             await bbdd.SaveChangesAsync();
@@ -248,8 +246,6 @@ public class FileRepository : IFileRepository
             if(file == null) throw new Exception("FileNotFound");
             
             file.File.Code = filePostDto.Code;
-            file.File.UpdatedBy = filePostDto.UpdatedById ?? Guid.Empty;
-            file.UpdatedBy = filePostDto.UpdatedById ?? Guid.Empty;
             file.CurriculumId = filePostDto.CurriculumId;
             file.File.Status = filePostDto.Status;
             

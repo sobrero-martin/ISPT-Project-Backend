@@ -84,7 +84,6 @@ namespace Repositorio.Repository.Courses
 
                 var divisionExam = new DivisionExam
                 {
-                    CreatedBy = divisionExamDTO.CreatedById ?? Guid.Empty,
                     DivisionId = divisionExamDTO.DivisionId,
                     Date = divisionExamDTO.Date,
                     Type = divisionExamDTO.Type,

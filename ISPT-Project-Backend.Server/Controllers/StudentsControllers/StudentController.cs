@@ -152,6 +152,7 @@ public class StudentController : ControllerBase
     }
 
     [HttpPost("import-excel")]
+    [Authorize(Roles = "Directivo,Preceptor")]
     public async Task<IActionResult> ImportExcel(IFormFile file)
     {
         if (file == null || file.Length == 0)

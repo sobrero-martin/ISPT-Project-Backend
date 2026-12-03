@@ -138,8 +138,7 @@ namespace Repositorio.Repository.Careers
                     StartTime = scheduleTemplateDTO.StartTime,
                     EndTime = scheduleTemplateDTO.EndTime,
                     Day = scheduleTemplateDTO.Day,
-                    DivisionTemplateId = divisionTemplateId,
-                    CreatedBy = scheduleTemplateDTO.CreatedById ?? Guid.Empty
+                    DivisionTemplateId = divisionTemplateId
                 };
 
                 await context.Set<ScheduleTemplate>().AddAsync(scheduleTemplateEntity);
@@ -200,8 +199,6 @@ namespace Repositorio.Repository.Careers
                 existingScheduleTemplate.StartTime = scheduleTemplateDTO.StartTime;
                 existingScheduleTemplate.EndTime = scheduleTemplateDTO.EndTime;
                 existingScheduleTemplate.Day = scheduleTemplateDTO.Day ?? string.Empty;
-                existingScheduleTemplate.UpdatedBy = scheduleTemplateDTO.UpdatedById;
-                existingScheduleTemplate.UpdatedAt = DateTime.UtcNow;
                 await context.SaveChangesAsync();
 
                 return new ResponseDTO<string>

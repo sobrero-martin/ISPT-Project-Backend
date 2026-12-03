@@ -69,7 +69,7 @@ namespace Repositorio.Repository.Careers
             }
         }
 
-        public async Task<ResponseDTO<string>> Post(long subjectId, Guid? CreatedById)
+        public async Task<ResponseDTO<string>> Post(long subjectId)
         {
             try
             {
@@ -94,8 +94,7 @@ namespace Repositorio.Repository.Careers
                 {
                     SubjectId = subjectId,
                     Name = nextName,
-                    TemplateState = true,
-                    CreatedBy = CreatedById ?? Guid.Empty
+                    TemplateState = true
                 };
 
                 context.Set<DivisionTemplate>().Add(divisionTemplate);

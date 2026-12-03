@@ -29,6 +29,8 @@ var resendApiKey = builder.Configuration["Resend:ApiKey"];
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySql(builder.Configuration.GetConnectionString("DBConnection"),
         new MySqlServerVersion(new Version(10, 4, 32))));
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IAuditActor, HttpAuditActor>();
 
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(opt =>
 {

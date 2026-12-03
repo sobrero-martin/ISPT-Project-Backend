@@ -54,7 +54,9 @@ public sealed class RegularityExpirationService(
                 && fileDivision.StudentSubjectDateExpiration.HasValue
                 && fileDivision.StudentSubjectDateExpiration.Value < today)
             .ExecuteUpdateAsync(update => update
-                .SetProperty(fileDivision => fileDivision.StudentFileSubjectStatus, EnumStudentFileSubjectStatus.Libre),
+                .SetProperty(fileDivision => fileDivision.StudentFileSubjectStatus, EnumStudentFileSubjectStatus.Libre)
+                .SetProperty(fileDivision => fileDivision.UpdatedAt, DateTime.UtcNow)
+                .SetProperty(fileDivision => fileDivision.UpdatedBy, AuditActorDefaults.SystemActorId),
                 cancellationToken);
 
         if (updatedCount == 0)

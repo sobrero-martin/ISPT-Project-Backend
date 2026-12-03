@@ -55,8 +55,7 @@ public class DegreesRepository : IDegreesRepository
             bbdd.Degrees.Add(new Degree()
             {
                 PersonId = degreeDTO.personId,
-                TitleName = degreeDTO.Name,
-                CreatedBy = degreeDTO.CreatedById ?? Guid.Empty
+                TitleName = degreeDTO.Name
             });
             
             await bbdd.SaveChangesAsync();

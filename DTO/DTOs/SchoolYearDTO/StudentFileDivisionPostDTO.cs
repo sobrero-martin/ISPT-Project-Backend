@@ -9,6 +9,5 @@ namespace DTO.DTOs.SchoolYearDTO
         public int FileId { get; set; } 
         public int DivisionId { get; set; }
         public int SchoolYearId { get; set; }
-        public Guid? CreatedBy { get; set; }
     }
 }

@@ -9,7 +9,7 @@ namespace Repositorio.Implementations.Careers
     public interface IDivisionTemplateRepository
     {
         Task<ResponseDTO<List<DivisionTemplateDTO>>> GetBySubject(long subjectId);
-        Task<ResponseDTO<string>> Post(long subjectId, Guid? CreatedById);
+        Task<ResponseDTO<string>> Post(long subjectId);
         Task<ResponseDTO<string>> ChangeStatus(long divisionTemplateId);
     }
 }

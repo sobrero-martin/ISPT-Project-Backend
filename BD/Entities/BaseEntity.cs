@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace BD.Entidades
 {
-    public abstract class BaseEntity
+    public abstract class BaseEntity : IAuditableEntity
     {
         [Key]
         public long Id { get; set; }

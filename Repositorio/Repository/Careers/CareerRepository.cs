@@ -109,8 +109,7 @@ namespace Repositorio.Repository
                 {
                     Id = careerPostDTO.Id,
                     Name = careerPostDTO.Name,
-                    Title = careerPostDTO.Title,
-                    CreatedBy = careerPostDTO.CreatedById ?? Guid.Empty
+                    Title = careerPostDTO.Title
                 };
 
                 await context.Set<Career>().AddAsync(careerEntity);
@@ -164,8 +163,6 @@ namespace Repositorio.Repository
 
                 existingCareer.Name = careerPostDTO.Name;
                 existingCareer.Title = careerPostDTO.Title;
-                existingCareer.UpdatedBy = careerPostDTO.UpdatedById ?? Guid.Empty;
-
                 await context.SaveChangesAsync();
 
                 return new ResponseDTO<string>

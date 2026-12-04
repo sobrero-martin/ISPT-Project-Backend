@@ -232,6 +232,15 @@ namespace Repositorio.Repository.Exams
                 if (enrollment == null)
                     throw new Exception("AcceptedEnrollmentNotFound");
 
+                var passedIEFI = await bbdd.IEFIGrades.AsNoTracking()
+                    .AnyAsync(grade => grade.GradeState == EnumFinalGradeForIEFIandFExam.Aprobado
+                        && grade.Grade >= 7
+                        && grade.FileDivision!.state
+                        && grade.FileDivision.FileCurriculumId == enrollment.FileCurriculumId
+                        && grade.IEFI!.state
+                        && grade.IEFI.Division!.state
+                        && grade.IEFI.Division.DivisionTemplate!.SubjectId == enrollment.SubjectId);
+
                 var exams = await bbdd.FinalExams.AsNoTracking()
                     .Where(exam => exam.state && exam.SubjectId == enrollment.SubjectId)
                     .Include(exam => exam.Subject)
@@ -293,9 +302,12 @@ namespace Repositorio.Repository.Exams
                     IsRegistered = activeRegistration?.FinalExamId == exam.Id,
                     RegisteredFileDivisionId = activeRegistration?.FinalExamId == exam.Id ? activeRegistration.FileDivisionId : null,
                     IsRegistrationClosed = exam.Date.Date.Add(exam.Time.ToTimeSpan()).AddHours(-48) < now,
-                    IsBlockedByAnotherTurn = (activeRegistration != null && activeRegistration.FinalExamId != exam.Id)
+                    IsBlockedByAnotherTurn = passedIEFI
+                        || (activeRegistration != null && activeRegistration.FinalExamId != exam.Id)
                         || (latestGradedExam != null && exam.Id != activeRegistration?.FinalExamId && !nextTurnExamIds.Contains(exam.Id)),
-                    RegistrationBlockMessage = activeRegistration != null && activeRegistration.FinalExamId != exam.Id
+                    RegistrationBlockMessage = passedIEFI
+                        ? "Aprobaste la IEFI de este espacio curricular y no podés inscribirte a una mesa de examen."
+                        : activeRegistration != null && activeRegistration.FinalExamId != exam.Id
                         ? "Debés cancelar tu inscripción actual para elegir otro turno."
                         : latestGradedExam != null && !nextTurnExamIds.Contains(exam.Id)
                             ? "Ya rendiste este espacio curricular. Podrás inscribirte en el próximo turno disponible."
@@ -360,6 +372,17 @@ namespace Repositorio.Repository.Exams
                     && fd.Division!.DivisionTemplate!.SubjectId == exam.SubjectId);
                 if (enrollment == null)
                     throw new Exception("AcceptedEnrollmentNotFound");
+
+                var passedIEFI = await bbdd.IEFIGrades.AsNoTracking()
+                    .AnyAsync(grade => grade.GradeState == EnumFinalGradeForIEFIandFExam.Aprobado
+                        && grade.Grade >= 7
+                        && grade.FileDivision!.state
+                        && grade.FileDivision.FileCurriculumId == enrollment.FileCurriculumId
+                        && grade.IEFI!.state
+                        && grade.IEFI.Division!.state
+                        && grade.IEFI.Division.DivisionTemplate!.SubjectId == exam.SubjectId);
+                if (passedIEFI)
+                    throw new Exception("StudentAlreadyPassedIEFI");
 
                 var activeRegistration = await bbdd.FinalExamGrades
                     .Include(grade => grade.FinalExam)
@@ -431,6 +454,13 @@ namespace Repositorio.Repository.Exams
                     {
                         StatusCode = HttpStatusCode.BadRequest,
                         Message = "No tenés una inscripción aceptada a este espacio curricular.",
+                        Object = null
+                    };
+                if (ex.Message == "StudentAlreadyPassedIEFI")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.BadRequest,
+                        Message = "Aprobaste la IEFI de este espacio curricular y no podés inscribirte a una mesa de examen.",
                         Object = null
                     };
                 if (ex.Message == "RegistrationExistsForAnotherExam")
@@ -577,9 +607,21 @@ namespace Repositorio.Repository.Exams
                     throw new Exception("FinalExamNotFound");
                 }
 
+                var subjectName = await bbdd.Set<Subject>()
+                    .AsNoTracking()
+                    .Where(subject => subject.Id == exam.SubjectId)
+                    .Select(subject => subject.Name)
+                    .FirstOrDefaultAsync() ?? string.Empty;
+
                 var tribunals = await bbdd.FinalExamTribunals
                     .AsNoTracking()
                     .Where(t => t.FinalExamId == id)
+                    .Select(t => new
+                    {
+                        t.PersonId,
+                        t.FinalExamTribunalRole,
+                        PersonName = t.Person.Lastname + ", " + t.Person.Firstname
+                    })
                     .ToListAsync();
 
                 var president =
@@ -591,15 +633,19 @@ namespace Repositorio.Repository.Exams
                 {
                     Id = exam.Id,
                     SubjectId = exam.SubjectId,
+                    SubjectName = subjectName,
                     Date = exam.Date,
                     Time = exam.Time,
                     RecordBook = exam.RecordBook,
                     PageNumber = exam.PageNumber,
-                    Tribunal = new TribunalExamDTO
+                    Tribunal = new FinalExamTribunalReadDTO
                     {
                         PresidentId = president?.PersonId ?? 0,
+                        PresidentName = president?.PersonName ?? string.Empty,
                         Vocal1Id = vocals.Count > 0 ? vocals[0].PersonId : null,
-                        Vocal2Id = vocals.Count > 1 ? vocals[1].PersonId : null
+                        Vocal1Name = vocals.Count > 0 ? vocals[0].PersonName : null,
+                        Vocal2Id = vocals.Count > 1 ? vocals[1].PersonId : null,
+                        Vocal2Name = vocals.Count > 1 ? vocals[1].PersonName : null
                     }
                 };
 

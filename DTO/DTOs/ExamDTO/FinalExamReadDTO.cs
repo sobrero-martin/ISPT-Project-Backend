@@ -13,6 +13,5 @@ namespace DTO.DTOs.ExamDTO
         public TimeOnly Time { get; set; }
         public int? RecordBook { get; set; }
         public int? PageNumber { get; set; }
-        public TribunalExamDTO? Tribunal { get; set; }
     }
 }

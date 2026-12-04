@@ -142,6 +142,12 @@ namespace Repositorio.Repository.Exams
                 if (grades.Any(item => !resultsByStudent.ContainsKey(item.FileDivisionId)))
                     throw new Exception("StudentNotRegisteredForIEFI");
 
+                var subjectId = await bbdd.Divisions
+                    .Where(item => item.Id == divisionId)
+                    .Select(item => item.DivisionTemplate!.SubjectId)
+                    .FirstAsync();
+                var promotedStudentsWhoPassed = new HashSet<long>();
+
                 foreach (var update in grades)
                 {
                     var result = resultsByStudent[update.FileDivisionId];
@@ -154,6 +160,9 @@ namespace Repositorio.Repository.Exams
 
                     if (result.FileDivision != null && result.GradeState == EnumFinalGradeForIEFIandFExam.Aprobado)
                     {
+                        if (result.FileDivision.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Promocional)
+                            promotedStudentsWhoPassed.Add(result.FileDivision.FileCurriculumId);
+
                         result.FileDivision.StudentFileSubjectStatus = EnumStudentFileSubjectStatus.Aprobado;
                         result.FileDivision.StudentSubjectDateExpiration = null;
                     }
@@ -163,6 +172,9 @@ namespace Repositorio.Repository.Exams
                         result.FileDivision.StudentSubjectDateExpiration ??= DateTime.Today.AddYears(2);
                     }
                 }
+
+                if (promotedStudentsWhoPassed.Count > 0)
+                    await RemovePendingFinalExamRegistrations(subjectId, promotedStudentsWhoPassed);
 
                 var updatedStudentIds = grades.Select(item => item.FileDivisionId).ToHashSet();
                 var hasPendingStudents = results.Any(result =>
@@ -286,6 +298,18 @@ namespace Repositorio.Repository.Exams
                     throw new Exception("IEFIMustExist");
                 if (!iefi.IsFinalized)
                     throw new Exception("IEFINotFinalized");
+
+                var subjectId = await bbdd.Divisions
+                    .Where(item => item.Id == divisionId)
+                    .Select(item => item.DivisionTemplate!.SubjectId)
+                    .FirstAsync();
+                var studentsWhoPassed = await bbdd.IEFIGrades
+                    .Where(grade => grade.IEFIId == iefi.Id
+                        && grade.GradeState == EnumFinalGradeForIEFIandFExam.Aprobado)
+                    .Select(grade => grade.FileDivision!.FileCurriculumId)
+                    .Distinct()
+                    .ToHashSetAsync();
+                await RemovePendingFinalExamRegistrations(subjectId, studentsWhoPassed);
 
                 iefi.RecordBook = registration.RecordBook;
                 iefi.PageNumber = registration.PageNumber;
@@ -590,6 +614,21 @@ namespace Repositorio.Repository.Exams
                     Object = null
                 };
             }
+        }
+
+        private async Task RemovePendingFinalExamRegistrations(long subjectId, HashSet<long> fileCurriculumIds)
+        {
+            if (fileCurriculumIds.Count == 0)
+                return;
+
+            var registrationsToRemove = await bbdd.FinalExamGrades
+                .Where(grade => grade.state
+                    && grade.Grade == null
+                    && grade.GradeState == EnumFinalGradeForIEFIandFExam.Pendiente
+                    && grade.FinalExam!.SubjectId == subjectId
+                    && fileCurriculumIds.Contains(grade.FileDivision!.FileCurriculumId))
+                .ToListAsync();
+            bbdd.FinalExamGrades.RemoveRange(registrationsToRemove);
         }
     }
 }

@@ -1,10 +1,10 @@
-using System.Net;
 using BD;
 using BD.Entities;
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.NewsDTO;
 using Microsoft.EntityFrameworkCore;
 using Repositorio.Implementations.News;
+using System.Net;
 
 namespace Repositorio.Repository.News;
 
@@ -28,11 +28,11 @@ public class NewsRepository : INewsRepository
                 .OrderByDescending(item => item.CreatedAt)
                 .Select(item => new
                 {
-                    Id = item.Id,
-                    Title = item.Title,
-                    Content = item.Content,
-                    CreatedAt = item.CreatedAt,
-                    ExpiresAt = item.ExpiresAt,
+                    item.Id,
+                    item.Title,
+                    item.Content,
+                    item.CreatedAt,
+                    item.ExpiresAt,
                     item.CreatedBy,
                     AuthorName = item.AuthorPerson == null
                         ? null
@@ -72,39 +72,40 @@ public class NewsRepository : INewsRepository
         }
         catch (Exception ex)
         {
+            Console.WriteLine($"Error al obtener las novedades: {ex.Message}");
             return new ResponseDTO<List<NewsReadDTO>>
             {
-                StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                StatusCode = HttpStatusCode.InternalServerError,
                 Message = "Ocurrió un error al completar la operación.",
                 Object = null
             };
         }
     }
 
-    public async Task<ResponseDTO<NewsReadDTO>> Create(NewsPostDTO newsPostDTO, long? authorPersonId)
+    public async Task<ResponseDTO<NewsReadDTO>> Create(NewsPostDTO newsPostDTO, string authorUserId)
     {
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
         {
+            var author = await bbdd.People.FirstOrDefaultAsync(person => person.UserId == authorUserId);
             var title = newsPostDTO.Title.Trim();
             var content = newsPostDTO.Content.Trim();
             if (title.Length < 3 || content.Length < 3)
             {
-                throw new Exception("BusinessRule_000");
+                throw new Exception("InvalidNewsTitleOrContent");
             }
 
             var news = new BD.Entities.News
             {
                 Title = title,
                 Content = content,
-                AuthorPersonId = authorPersonId,
+                AuthorPersonId = author?.Id,
+                AuthorPerson = author,
                 ExpiresAt = newsPostDTO.ExpirationHours.HasValue
                     ? DateTime.UtcNow.AddHours(newsPostDTO.ExpirationHours.Value)
                     : null
             };
 
-            if (authorPersonId.HasValue)
-                news.AuthorPerson = await bbdd.People.FindAsync(authorPersonId.Value);
             bbdd.News.Add(news);
             await bbdd.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -131,19 +132,19 @@ public class NewsRepository : INewsRepository
         }
         catch (Exception ex)
         {
-
             await transaction.RollbackAsync();
-            if (ex.Message == "BusinessRule_000")
+            if (ex.Message == "InvalidNewsTitleOrContent")
                 return new ResponseDTO<NewsReadDTO>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "El título y el texto deben tener al menos 3 caracteres.",
                     Object = null
                 };
 
+            Console.WriteLine($"Error al crear la novedad: {ex.Message}");
             return new ResponseDTO<NewsReadDTO>
             {
-                StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                StatusCode = HttpStatusCode.InternalServerError,
                 Message = "Ocurrió un error al completar la operación.",
                 Object = null
             };
@@ -159,7 +160,7 @@ public class NewsRepository : INewsRepository
             var news = await bbdd.News.FirstOrDefaultAsync(item => item.Id == id && item.state);
             if (news == null)
             {
-                throw new Exception("BusinessRule_000");
+                throw new Exception("NewsNotFound");
             }
 
             news.state = false;
@@ -176,19 +177,19 @@ public class NewsRepository : INewsRepository
         }
         catch (Exception ex)
         {
-
             await transaction.RollbackAsync();
-            if (ex.Message == "BusinessRule_000")
+            if (ex.Message == "NewsNotFound")
                 return new ResponseDTO<string>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "Novedad no encontrada.",
                     Object = null
                 };
 
+            Console.WriteLine($"Error al eliminar la novedad: {ex.Message}");
             return new ResponseDTO<string>
             {
-                StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                StatusCode = HttpStatusCode.InternalServerError,
                 Message = "Ocurrió un error al completar la operación.",
                 Object = null
             };

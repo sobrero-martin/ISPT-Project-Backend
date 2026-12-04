@@ -9,11 +9,11 @@ using System.Net;
 
 namespace Repositorio.Repository;
 
-public class TeacherCourses : ITeacherCourses
+public class TeacherCoursesRepository : ITeacherCoursesRepository
 {
     private readonly AppDbContext bbdd;
 
-    public TeacherCourses(AppDbContext bbdd)
+    public TeacherCoursesRepository(AppDbContext bbdd)
     {
         this.bbdd = bbdd;
     }
@@ -64,6 +64,91 @@ public class TeacherCourses : ITeacherCourses
                 Message = "¡Error al intentar obtener los cursos del docente!",
                 Object = null,
                 StatusCode = HttpStatusCode.InternalServerError
+            };
+        }
+    }
+
+    public async Task<ResponseDTO<List<AttendanceCourseDTO>>> GetAttendanceCourses()
+    {
+        try
+        {
+            var courses = await bbdd.Divisions.AsNoTracking()
+                .Where(division => division.state && division.DivisionTemplate != null
+                    && division.SchoolYear != null && division.SchoolYear.state)
+                .OrderByDescending(division => division.SchoolYear!.SchoolYearNumber)
+                .ThenBy(division => division.DivisionTemplate!.Subject!.Name)
+                .ThenBy(division => division.DivisionTemplate!.Name)
+                .Select(division => new AttendanceCourseDTO
+                {
+                    DivisionId = division.Id,
+                    IsClosed = division.DivisionState == "Closed",
+                    Division = division.DivisionTemplate!.Name,
+                    Subject = division.DivisionTemplate.Subject!.Name,
+                    SchoolYear = division.SchoolYear!.SchoolYearNumber,
+                    Career = division.DivisionTemplate.Subject.Curriculum!.Career!.Name,
+                    Curriculum = division.DivisionTemplate.Subject.Curriculum.Resolution,
+                    Teacher = bbdd.TeacherDivisions
+                        .Where(assignment => assignment.state && assignment.DivisionId == division.DivisionTemplateId)
+                        .OrderBy(assignment => assignment.TeacherStatus)
+                        .Select(assignment => assignment.Teacher.Lastname + ", " + assignment.Teacher.Firstname)
+                        .FirstOrDefault()
+                })
+                .ToListAsync();
+
+            return new ResponseDTO<List<AttendanceCourseDTO>>
+            {
+                StatusCode = HttpStatusCode.OK,
+                Message = "Cursos disponibles para asistencia.",
+                Object = courses
+            };
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error al obtener los cursos para asistencia: {ex.Message}");
+            return new ResponseDTO<List<AttendanceCourseDTO>>
+            {
+                StatusCode = HttpStatusCode.InternalServerError,
+                Message = "Ocurrió un error al obtener los cursos para asistencia.",
+                Object = null
+            };
+        }
+    }
+
+    public async Task<ResponseDTO<bool>> GetAttendanceCourseStatus(long divisionId)
+    {
+        try
+        {
+            var isClosed = await bbdd.Divisions.AsNoTracking()
+                .Where(division => division.Id == divisionId && division.state)
+                .Select(division => (bool?)(division.DivisionState == "Closed"))
+                .FirstOrDefaultAsync();
+
+            if (!isClosed.HasValue)
+                throw new Exception("NotFound");
+
+            return new ResponseDTO<bool>
+            {
+                StatusCode = HttpStatusCode.OK,
+                Message = "Estado del curso cargado.",
+                Object = isClosed.Value
+            };
+        }
+        catch (Exception ex)
+        {
+            if (ex.Message == "NotFound")
+                return new ResponseDTO<bool>
+                {
+                    StatusCode = HttpStatusCode.NotFound,
+                    Message = "No se encontró el curso.",
+                    Object = false
+                };
+
+            Console.WriteLine($"Error al obtener el estado del curso: {ex.Message}");
+            return new ResponseDTO<bool>
+            {
+                StatusCode = HttpStatusCode.InternalServerError,
+                Message = "Ocurrió un error al obtener el estado del curso.",
+                Object = false
             };
         }
     }
@@ -275,7 +360,6 @@ public class TeacherCourses : ITeacherCourses
         }
         catch (Exception ex)
         {
-
             await transaction.RollbackAsync();
             if (ex.Message == "NotFound")
                 return new ResponseDTO<string>
@@ -320,7 +404,7 @@ public class TeacherCourses : ITeacherCourses
             var exams = await bbdd.DivisionExams.Where(e => e.DivisionId == divisionId && e.state).ToListAsync();
             var examIds = exams.Select(exam => exam.Id).ToList();
             var enrollmentIds = enrollments.Select(fd => fd.Id).ToList();
- 
+
             var grades = await bbdd.Grades
                 .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId))
                 .ToListAsync();
@@ -396,10 +480,12 @@ public class TeacherCourses : ITeacherCourses
             division.DivisionState = "Closed";
             await bbdd.SaveChangesAsync();
             await transaction.CommitAsync();
-            return new() {
-                StatusCode = HttpStatusCode.OK, 
-                Message = "Curso cerrado y regularidades calculadas.", 
-                Object = "Curso cerrado." 
+
+            return new()
+            {
+                StatusCode = HttpStatusCode.OK,
+                Message = "Curso cerrado y regularidades calculadas.",
+                Object = "Curso cerrado."
             };
 
         }

@@ -65,16 +65,20 @@ namespace ISPT_Project_Backend.Server.Controllers
             {
                 var personId = User.FindFirst("PersonId")?.Value;
                 if (!long.TryParse(personId, out var parsed)) return Unauthorized();
+
                 var studentResponse = await iefiRepository.GetStudents(divisionId, parsed);
                 studentResponse.Object = (studentResponse.Object as IEnumerable<IEFIDivisionStudentDTO>)?.Where(x => x.Registered).ToList();
                 return StatusCode((int)studentResponse.StatusCode, studentResponse);
             }
+
             if (User.IsInRole("Docente"))
             {
                 if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var teacherId)) return Unauthorized();
+
                 var teacherResponse = await iefiRepository.GetStudents(divisionId, teacherId: teacherId);
                 return StatusCode((int)teacherResponse.StatusCode, teacherResponse);
             }
+
             var response = await iefiRepository.GetStudents(divisionId);
             response.Object = (response.Object as IEnumerable<IEFIDivisionStudentDTO>)?.Where(x => x.Registered).ToList();
             return StatusCode((int)response.StatusCode, response);
@@ -82,18 +86,20 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpPut("division/{divisionId:long}/grades")]
         [Authorize(Roles = "Docente")]
-        public async Task<ActionResult<ResponseDTO<string>>> SaveGrades(long divisionId, [FromBody] IEFIRegistrationDTO registration)
+        public async Task<ActionResult<ResponseDTO<string>>> SaveGrades(long divisionId, IEFIRegistrationDTO registration)
         {
             if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var teacherId)) return Unauthorized();
+
             var response = await iefiRepository.SaveGrades(divisionId, registration, teacherId);
             return StatusCode((int)response.StatusCode, response);
         }
 
         [HttpPut("division/{divisionId:long}/registration-data")]
         [Authorize(Roles = "Docente")]
-        public async Task<ActionResult<ResponseDTO<string>>> UpdateRegistrationData(long divisionId, [FromBody] IEFIRegistrationDTO registration)
+        public async Task<ActionResult<ResponseDTO<string>>> UpdateRegistrationData(long divisionId, IEFIRegistrationDTO registration)
         {
             if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var teacherId)) return Unauthorized();
+
             var response = await iefiRepository.UpdateRegistrationData(divisionId, registration, teacherId);
             return StatusCode((int)response.StatusCode, response);
         }

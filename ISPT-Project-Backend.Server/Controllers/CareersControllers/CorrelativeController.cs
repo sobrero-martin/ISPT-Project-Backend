@@ -22,7 +22,7 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpPost("{subjectId:long}/saveChanges")]
         [Authorize(Roles = "Directivo")]
-        public async Task<ActionResult<ResponseDTO<bool>>> SaveChanges(long subjectId, [FromBody] List<CorrelativeChangeDTO> changes)
+        public async Task<ActionResult<ResponseDTO<bool>>> SaveChanges(long subjectId,  List<CorrelativeChangeDTO> changes)
         {
             var response = await correlativeRepository.SaveChanges(subjectId, changes);
 

@@ -56,6 +56,9 @@ public class AttendanceRepository : IAttendanceRepository
         {
             var divisionExists = await bbdd.Divisions.AnyAsync(d => d.Id == divisionId);
             if (!divisionExists) throw new Exception("NotFound");
+            if (await bbdd.Divisions.AnyAsync(division => division.Id == divisionId
+                && division.DivisionState == "Closed"))
+                throw new Exception("DivisionClosed");
 
             var today = date.Date;
             var existing = await bbdd.AttendanceDays.FirstOrDefaultAsync(d => d.DivisionId == divisionId && d.Date.Date == today && d.state);
@@ -96,6 +99,13 @@ public class AttendanceRepository : IAttendanceRepository
         catch (Exception ex)
         {
             await transaction.RollbackAsync();
+            if (ex.Message == "DivisionClosed")
+                return new ResponseDTO<AttendanceDayDTO>
+                {
+                    StatusCode = HttpStatusCode.Conflict,
+                    Message = "El curso está cerrado y no admite cambios.",
+                    Object = null
+                };
             if (ex.Message == "NotFound")
                 return new ResponseDTO<AttendanceDayDTO>
                 {
@@ -122,7 +132,12 @@ public class AttendanceRepository : IAttendanceRepository
             var day = await bbdd.AttendanceDays
                 .Include(d => d.Attendances)
                 .FirstOrDefaultAsync(d => d.Id == attendanceDayId && d.state);
+
             if (day == null) throw new Exception("NotFound");
+
+            if (await bbdd.Divisions.AnyAsync(division => division.Id == day.DivisionId
+                && division.DivisionState == "Closed"))
+                throw new Exception("DivisionClosed");
 
             day.state = false;
             foreach (var attendance in day.Attendances)
@@ -142,6 +157,13 @@ public class AttendanceRepository : IAttendanceRepository
         {
 
             await transaction.RollbackAsync();
+            if (ex.Message == "DivisionClosed")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.Conflict,
+                    Message = "El curso está cerrado y no admite cambios.",
+                    Object = null
+                };
             if (ex.Message == "NotFound")
                 return new ResponseDTO<string>
                 {
@@ -201,7 +223,7 @@ public class AttendanceRepository : IAttendanceRepository
         }
     }
 
-    public async Task<ResponseDTO<string>> UpdateDaily(long attendanceDayId, List<AttendanceUpdateDTO> attendances)
+    public async Task<ResponseDTO<string>> UpdateDaily(long attendanceDayId, List<AttendanceUpdateDTO> attendances, bool isAuxiliaryPreceptor)
     {
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
@@ -213,6 +235,13 @@ public class AttendanceRepository : IAttendanceRepository
 
             if (day == null)
                 throw new Exception("NotFound");
+
+            if (await bbdd.Divisions.AnyAsync(division => division.Id == day.DivisionId
+                && division.DivisionState == "Closed"))
+                throw new Exception("DivisionClosed");
+
+            if (isAuxiliaryPreceptor && attendances.Any(attendance => attendance.Status == "Justificado"))
+                throw new Exception("JustifiedNotAllowed");
 
             var rows = await bbdd.Attendances.Where(a => a.AttendanceDayId == attendanceDayId && a.state).ToListAsync();
 
@@ -265,6 +294,13 @@ public class AttendanceRepository : IAttendanceRepository
         {
 
             await transaction.RollbackAsync();
+            if (ex.Message == "DivisionClosed")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.Conflict,
+                    Message = "El curso está cerrado y no admite cambios.",
+                    Object = null
+                };
             if (ex.Message == "NotFound")
                 return new ResponseDTO<string>
                 {
@@ -277,6 +313,13 @@ public class AttendanceRepository : IAttendanceRepository
                 {
                     StatusCode = System.Net.HttpStatusCode.BadRequest,
                     Message = "La asistencia enviada no es válida.",
+                    Object = null
+                };
+            if (ex.Message == "JustifiedNotAllowed")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "El preceptor auxiliar solo puede marcar presente o ausente.",
                     Object = null
                 };
 

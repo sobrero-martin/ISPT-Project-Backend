@@ -1,12 +1,10 @@
 using DTO.DTOs.DTO_Response;
 using DTO.DTOs.NewsDTO;
-using BD;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Repositorio.Implementations.News;
 
-namespace ISPT_Project_Backend.Server.Controllers;
+namespace ISPT_Project_Backend.Server.Controllers.News;
 
 [ApiController]
 [Route("api-v1/news")]
@@ -14,12 +12,10 @@ namespace ISPT_Project_Backend.Server.Controllers;
 public class NewsController : ControllerBase
 {
     private readonly INewsRepository newsRepository;
-    private readonly AppDbContext dbContext;
 
-    public NewsController(INewsRepository newsRepository, AppDbContext dbContext)
+    public NewsController(INewsRepository newsRepository)
     {
         this.newsRepository = newsRepository;
-        this.dbContext = dbContext;
     }
 
     [HttpGet]
@@ -33,16 +29,11 @@ public class NewsController : ControllerBase
     [Authorize(Roles = "Directivo,Preceptor")]
     public async Task<ActionResult<ResponseDTO<NewsReadDTO>>> Create(NewsPostDTO newsPostDTO)
     {
-        var userId = User.FindFirst("ID")?.Value;
-        if (!Guid.TryParse(userId, out _))
+        var authorUserId = User.FindFirst("ID")?.Value;
+        if (!Guid.TryParse(authorUserId, out _))
             return Unauthorized();
 
-        var authorPersonId = await dbContext.People
-            .Where(person => person.UserId == userId)
-            .Select(person => (long?)person.Id)
-            .FirstOrDefaultAsync();
-
-        var response = await newsRepository.Create(newsPostDTO, authorPersonId);
+        var response = await newsRepository.Create(newsPostDTO, authorUserId!);
         return StatusCode((int)response.StatusCode, response);
     }
 

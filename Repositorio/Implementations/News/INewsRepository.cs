@@ -6,6 +6,6 @@ namespace Repositorio.Implementations.News;
 public interface INewsRepository
 {
     Task<ResponseDTO<List<NewsReadDTO>>> GetAll();
-    Task<ResponseDTO<NewsReadDTO>> Create(NewsPostDTO newsPostDTO, long? authorPersonId);
+    Task<ResponseDTO<NewsReadDTO>> Create(NewsPostDTO newsPostDTO, string authorUserId);
     Task<ResponseDTO<string>> Delete(long id);
 }

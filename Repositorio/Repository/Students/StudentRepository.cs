@@ -13,8 +13,6 @@ using System.Net;
 using System.Text;
 using Repositorio.Implementations.Students;
 using Repositorio.Repository.Courses;
-using File = BD.Entities.File;
-
 
 namespace Repositorio.Repository;
 
@@ -388,7 +386,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
             if ((request.FileDivisionId.HasValue == request.FileCurriculumId.HasValue)
                 || !Enum.TryParse<EnumStudentRiskFollowUpStatus>(request.Status, true, out var parsedStatus)
                 || !Enum.IsDefined(parsedStatus))
-                throw new Exception("BusinessRule_000");
+                throw new Exception("InvalidStudentRiskFollowUpStatus");
 
             if (request.FileDivisionId.HasValue)
             {
@@ -402,7 +400,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
                     && fileDivision.Division.SchoolYear.state);
 
                 if (enrollment == null)
-                    throw new Exception("BusinessRule_001");
+                    throw new Exception("ActiveEnrollmentNotFound");
 
                 enrollment.StudentRiskFollowUpStatus = parsedStatus;
             }
@@ -431,7 +429,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
                             && documentation.Cooperative)));
 
                 if (fileCurriculum == null)
-                    throw new Exception("BusinessRule_002");
+                    throw new Exception("IncompleteDocumentationEnrollmentNotFound");
 
                 fileCurriculum.DocumentationRiskFollowUpStatus = parsedStatus;
             }
@@ -451,31 +449,31 @@ public class StudentRepository : PersonRepository, IStudentRepository
         {
 
             await transaction.RollbackAsync();
-            if (ex.Message == "BusinessRule_000")
+            if (ex.Message == "InvalidStudentRiskFollowUpStatus")
                 return new ResponseDTO<string>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "El estado de seguimiento seleccionado no es válido.",
                     Object = null
                 };
-            if (ex.Message == "BusinessRule_001")
+            if (ex.Message == "ActiveEnrollmentNotFound")
                 return new ResponseDTO<string>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "No se encontró un cursado vigente para actualizar.",
                     Object = null
                 };
-            if (ex.Message == "BusinessRule_002")
+            if (ex.Message == "IncompleteDocumentationEnrollmentNotFound")
                 return new ResponseDTO<string>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "No se encontró un legajo con documentación incompleta en cursados vigentes.",
                     Object = null
                 };
 
             return new ResponseDTO<string>
             {
-                StatusCode = System.Net.HttpStatusCode.InternalServerError,
+                StatusCode = HttpStatusCode.InternalServerError,
                 Message = "Ocurrió un error al completar la operación.",
                 Object = null
             };
@@ -496,7 +494,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
 
             if (curriculum == null)
             {
-                throw new Exception("BusinessRule_000");
+                throw new Exception("SchoolYearNotFound");
             }
 
             var fileCurriculums = await bbdd.Set<FileCurriculum>()
@@ -514,12 +512,6 @@ public class StudentRepository : PersonRepository, IStudentRepository
                     Object = new List<StudentFileDivisionReadDTO>()
                 };
             }
-            /*
-            var files = await bbdd.Set<File>()
-                .AsNoTracking()
-                .Where(f => fileCurriculums.Contains(f.Id))
-                .ToListAsync();*/
-
             var students = await bbdd.Set<Person>()
                 .Where(p => p.Files.Any(f => fileCurriculums.Contains(f.Id)))
                 .Select(p => new StudentFileDivisionReadDTO()
@@ -541,10 +533,10 @@ public class StudentRepository : PersonRepository, IStudentRepository
         catch (Exception e)
         {
 
-            if (e.Message == "BusinessRule_000")
+            if (e.Message == "SchoolYearNotFound")
                 return new ResponseDTO<List<StudentFileDivisionReadDTO>>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "¡No se encontró el año escolar especificado o no tiene un plan de estudio asignado!",
                     Object = null
                 };
@@ -558,290 +550,6 @@ public class StudentRepository : PersonRepository, IStudentRepository
             };
         }
     }
-
-    public async Task<ResponseDTO<List<StudentSubjectDTO>>> GetStudentSubjects(long personId)
-    {
-        try
-        {
-            var enrollments = await bbdd.Set<FileDivision>()
-                .AsNoTracking()
-                .Where(fd => fd.state
-                    && fd.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado
-                    && fd.FileCurriculum.state
-                    && fd.FileCurriculum.File.state
-                    && fd.FileCurriculum.File.StudentId == personId
-                    && fd.Division != null
-                    && fd.Division.state
-                    && fd.Division.DivisionTemplate != null
-                    && fd.Division.DivisionTemplate.TemplateState
-                    && fd.Division.DivisionTemplate.Subject != null
-                    && fd.Division.DivisionTemplate.Subject.state
-                    && fd.Division.SchoolYear != null
-                    && fd.Division.SchoolYear.state)
-                .Select(fd => new
-                {
-                    fd.Id,
-                    DivisionId = fd.DivisionId,
-                    IsClosed = fd.Division!.DivisionState == "Closed",
-                    fd.FileCurriculumId,
-                    SubjectId = fd.Division!.DivisionTemplate!.SubjectId,
-                    fd.StudentFileSubjectStatus,
-                    Subject = fd.Division!.DivisionTemplate!.Subject!.Name,
-                    SchoolYear = fd.Division.SchoolYear!.SchoolYearNumber,
-                    Division = fd.Division.DivisionTemplate.Name
-                })
-                .ToListAsync();
-
-            var enrollmentIds = enrollments.Select(enrollment => enrollment.Id).ToList();
-            var subjectDivisionIds = enrollments.Select(enrollment => enrollment.DivisionId).Distinct().ToList();
-            var subjectEvaluations = await bbdd.DivisionExams.AsNoTracking()
-                .Where(evaluation => evaluation.state && subjectDivisionIds.Contains(evaluation.DivisionId))
-                .ToListAsync();
-            var subjectEvaluationIds = subjectEvaluations.Select(evaluation => evaluation.Id).ToList();
-            var subjectGrades = await bbdd.Grades.AsNoTracking()
-                .Where(grade => grade.state && enrollmentIds.Contains(grade.FileDivisionId))
-                .ToListAsync();
-            var subjectRecoveryStudents = await bbdd.DivisionExamRecoveryStudents.AsNoTracking()
-                .Where(item => subjectEvaluationIds.Contains(item.DivisionExamId) && enrollmentIds.Contains(item.FileDivisionId))
-                .ToListAsync();
-            var iEFIRegisteredEnrollmentIds = await bbdd.IEFIGrades.AsNoTracking()
-                .Where(grade => enrollmentIds.Contains(grade.FileDivisionId) && grade.IEFI != null && grade.IEFI.state)
-                .Select(grade => grade.FileDivisionId)
-                .Distinct()
-                .ToHashSetAsync();
-            var subjectIds = enrollments.Select(enrollment => enrollment.SubjectId).Distinct().ToList();
-            var finalExamGrades = await bbdd.FinalExamGrades
-                .AsNoTracking()
-                .Where(grade => grade.state
-                    && grade.FileDivision!.FileCurriculum.File.StudentId == personId
-                    && subjectIds.Contains(grade.FinalExam!.SubjectId))
-                .Select(grade => new
-                {
-                    grade.FileDivisionId,
-                    SubjectId = grade.FinalExam!.SubjectId,
-                    grade.FinalExamId,
-                    grade.Grade,
-                    grade.GradeState,
-                    SubjectName = grade.FinalExam!.Subject!.Name,
-                    Date = grade.FinalExam!.Date,
-                    grade.FinalExam.Time,
-                    Condition = grade.FileDivision!.StudentFileSubjectStatus.ToString()
-                })
-                .ToListAsync();
-            var registrationsByEnrollment = finalExamGrades
-                .Where(grade => grade.Grade == null && grade.GradeState == EnumFinalGradeForIEFIandFExam.Pendiente)
-                .GroupBy(registration => registration.SubjectId)
-                .ToDictionary(group => group.Key, group => group.OrderBy(registration => registration.Date).First());
-            var latestFinalExamByEnrollment = finalExamGrades
-                .Where(grade => grade.GradeState != EnumFinalGradeForIEFIandFExam.Pendiente
-                    || (grade.Grade.HasValue && grade.Grade.Value >= 1))
-                .GroupBy(grade => grade.SubjectId)
-                .ToDictionary(group => group.Key, group => group.OrderByDescending(grade => grade.Date).ThenByDescending(grade => grade.Time).First());
-            var finalExamIds = latestFinalExamByEnrollment.Values.Select(grade => grade.FinalExamId).Distinct().ToList();
-            var finalExamTribunals = await bbdd.FinalExamTribunals.AsNoTracking()
-                .Where(member => member.state && finalExamIds.Contains(member.FinalExamId))
-                .Include(member => member.Person)
-                .ToListAsync();
-            var tribunalsByExam = finalExamTribunals
-                .GroupBy(member => member.FinalExamId)
-                .ToDictionary(group => group.Key, group => group
-                    .OrderBy(member => member.FinalExamTribunalRole)
-                    .Select(member => new StudentFinalExamTribunalDTO
-                    {
-                        Position = member.FinalExamTribunalRole.ToString(),
-                        FullName = $"{member.Person.Firstname} {member.Person.Lastname}"
-                    }).ToList());
-
-            var result = new List<StudentSubjectDTO>();
-            foreach (var enrollment in enrollments)
-            {
-                registrationsByEnrollment.TryGetValue(enrollment.SubjectId, out var finalExamRegistration);
-                latestFinalExamByEnrollment.TryGetValue(enrollment.SubjectId, out var lastFinalExam);
-                var passedFinalExam = lastFinalExam != null
-                    && lastFinalExam.GradeState != EnumFinalGradeForIEFIandFExam.NoAsistio
-                    && lastFinalExam.Grade.HasValue
-                    && lastFinalExam.Grade.Value >= 4;
-                var grades = CourseStatusCalculator.GetEffectiveGrades(
-                        enrollment.Id,
-                        subjectEvaluations.Where(evaluation => evaluation.DivisionId == enrollment.DivisionId).ToList(),
-                        subjectGrades,
-                        subjectRecoveryStudents)
-                    .Select(grade => (double)grade)
-                    .ToList();
-
-                var attendance = await bbdd.Set<Attendance>()
-                    .AsNoTracking()
-                    .Where(a => a.FileDivisionId == enrollment.Id && a.state && a.AttendanceDay.state)
-                    .Select(a => a.Status)
-                    .ToListAsync();
-
-                result.Add(new StudentSubjectDTO
-                {
-                    FileDivisionId = enrollment.Id,
-                    DivisionId = enrollment.DivisionId,
-                    IsClosed = enrollment.IsClosed,
-                    SubjectId = enrollment.SubjectId,
-                    CanViewIEFI = enrollment.IsClosed && (
-                        enrollment.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Promocional
-                        || iEFIRegisteredEnrollmentIds.Contains(enrollment.Id)),
-                    Subject = enrollment.Subject,
-                    SchoolYear = enrollment.SchoolYear,
-                    Division = enrollment.Division,
-                    Average = grades.Count == 0 ? null : Math.Round(grades.Average(), 2),
-                    AttendancePercentage = attendance.Count(status => status != EnumAttendanceStatus.Pendiente) == 0
-                        ? null
-                        : Math.Round(attendance.Count(status => status == EnumAttendanceStatus.Presente) * 100d
-                            / attendance.Count(status => status != EnumAttendanceStatus.Pendiente), 2),
-                    Status = passedFinalExam
-                        ? EnumStudentFileSubjectStatus.Aprobado.ToString()
-                        : enrollment.StudentFileSubjectStatus.ToString(),
-                    HasFinalExamRegistration = finalExamRegistration != null,
-                    RegisteredFinalExamDate = finalExamRegistration?.Date,
-                    RegisteredFinalExamTime = finalExamRegistration?.Time,
-                    LastFinalExam = lastFinalExam == null ? null : new StudentLastFinalExamDTO
-                    {
-                        SubjectName = lastFinalExam.SubjectName,
-                        Condition = passedFinalExam
-                            ? EnumStudentFileSubjectStatus.Aprobado.ToString()
-                            : lastFinalExam.Condition,
-                        Grade = lastFinalExam.Grade,
-                        Result = lastFinalExam.GradeState == EnumFinalGradeForIEFIandFExam.NoAsistio
-                            ? "Ausente"
-                            : lastFinalExam.Grade.HasValue && lastFinalExam.Grade.Value >= 1
-                                ? lastFinalExam.Grade.Value >= 4 ? "Aprobado" : "Desaprobado"
-                                : lastFinalExam.GradeState == EnumFinalGradeForIEFIandFExam.Pendiente
-                                    ? "Por rendir"
-                                    : "Desaprobado",
-                        Date = lastFinalExam.Date,
-                        Time = lastFinalExam.Time,
-                        Tribunal = tribunalsByExam.TryGetValue(lastFinalExam.FinalExamId, out var tribunal)
-                            ? tribunal
-                            : []
-                    }
-                });
-            }
-
-            return new ResponseDTO<List<StudentSubjectDTO>>
-            {
-                StatusCode = HttpStatusCode.OK,
-                Message = "Espacios curriculares del estudiante obtenidos con éxito.",
-                Object = result
-            };
-        }
-        catch (Exception e)
-        {
-            Console.WriteLine($"Error al obtener los espacios curriculares del estudiante: {e}");
-            return new ResponseDTO<List<StudentSubjectDTO>>
-            {
-                StatusCode = HttpStatusCode.InternalServerError,
-                Message = "Hubo un error al obtener los espacios curriculares del estudiante.",
-                Object = null
-            };
-        }
-    }
-
-    public async Task<ResponseDTO<List<StudentAttendanceDTO>>> GetStudentAttendance(long personId, long fileDivisionId)
-    {
-        try
-        {
-            var belongsToStudent = await bbdd.FileDivisions.AsNoTracking()
-                .AnyAsync(fd => fd.Id == fileDivisionId && fd.FileCurriculum.File.StudentId == personId);
-            if (!belongsToStudent)
-            {
-                throw new Exception("BusinessRule_000");
-            }
-
-            var attendance = await bbdd.Attendances.AsNoTracking()
-                .Where(a => a.FileDivisionId == fileDivisionId && a.state && a.AttendanceDay.state)
-                .OrderBy(a => a.AttendanceDay.Date)
-                .Select(a => new StudentAttendanceDTO
-                {
-                    Date = a.AttendanceDay.Date,
-                    Status = a.Status.ToString()
-                })
-                .ToListAsync();
-
-            return new ResponseDTO<List<StudentAttendanceDTO>>
-            {
-                StatusCode = HttpStatusCode.OK,
-                Message = "Asistencias del cursado obtenidas con éxito.",
-                Object = attendance
-            };
-
-        }
-        catch (Exception ex)
-        {
-
-            if (ex.Message == "BusinessRule_000")
-                return new ResponseDTO<List<StudentAttendanceDTO>>
-                {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
-                    Message = "No se encontró el cursado del estudiante.",
-                    Object = null
-                };
-
-            return new ResponseDTO<List<StudentAttendanceDTO>>
-            {
-                StatusCode = System.Net.HttpStatusCode.InternalServerError,
-                Message = "Ocurrió un error al completar la operación.",
-                Object = null
-            };
-        }
-    }
-
-    public async Task<ResponseDTO<List<StudentEvaluationDTO>>> GetStudentEvaluations(long personId, long fileDivisionId)
-    {
-        try
-        {
-            var belongsToStudent = await bbdd.FileDivisions.AsNoTracking()
-                .AnyAsync(fd => fd.Id == fileDivisionId && fd.FileCurriculum.File.StudentId == personId);
-            if (!belongsToStudent)
-            {
-                throw new Exception("BusinessRule_000");
-            }
-
-            var evaluations = await bbdd.Grades.AsNoTracking()
-                .Where(g => g.FileDivisionId == fileDivisionId && g.state && g.DivisionExam.state)
-                .OrderBy(g => g.DivisionExam.Date)
-                .ThenBy(g => g.DivisionExam.Number)
-                .Select(g => new StudentEvaluationDTO
-                {
-                    Id = g.DivisionExamId,
-                    Date = g.DivisionExam.Date,
-                    Type = (int)g.DivisionExam.Type,
-                    Number = g.DivisionExam.Number,
-                    Grade = g.GradeNumber
-                })
-                .ToListAsync();
-
-            return new ResponseDTO<List<StudentEvaluationDTO>>
-            {
-                StatusCode = HttpStatusCode.OK,
-                Message = "Evaluaciones del estudiante obtenidas con éxito.",
-                Object = evaluations
-            };
-
-        }
-        catch (Exception ex)
-        {
-
-            if (ex.Message == "BusinessRule_000")
-                return new ResponseDTO<List<StudentEvaluationDTO>>
-                {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
-                    Message = "No se encontró el cursado del estudiante.",
-                    Object = null
-                };
-
-            return new ResponseDTO<List<StudentEvaluationDTO>>
-            {
-                StatusCode = System.Net.HttpStatusCode.InternalServerError,
-                Message = "Ocurrió un error al completar la operación.",
-                Object = null
-            };
-        }
-    }
-
 
     private static bool HasExcelSignature(byte[] fileBytes)
     {
@@ -899,7 +607,6 @@ public class StudentRepository : PersonRepository, IStudentRepository
         }
         catch (DecoderFallbackException)
         {
-            // Algunas exportaciones guardadas como .xls son texto ANSI (Windows-1252).
             contents = Encoding.Latin1.GetString(fileBytes);
         }
 
@@ -986,7 +693,7 @@ public class StudentRepository : PersonRepository, IStudentRepository
 
             if (!studentsToImport.Any())
             {
-                throw new Exception("BusinessRule_000");
+                throw new Exception("NoValidStudentsToImport");
             }
 
             var incomingDocs = studentsToImport.Select(s => s.DocumentNumber).ToList();
@@ -1063,13 +770,13 @@ public class StudentRepository : PersonRepository, IStudentRepository
             {
                 await bbdd.People.AddRangeAsync(newPersons);
                 await bbdd.SaveChangesAsync();
-                await transaction.CommitAsync();
                 importedCount = newPersons.Count;
             }
 
+            await transaction.CommitAsync();
             return new ResponseDTO<int?>
             {
-                StatusCode = System.Net.HttpStatusCode.OK,
+                StatusCode = HttpStatusCode.OK,
                 Message = $"Se importaron {importedCount} estudiantes correctamente.",
                 Object = importedCount
             };
@@ -1078,18 +785,19 @@ public class StudentRepository : PersonRepository, IStudentRepository
         {
 
             await transaction.RollbackAsync();
-            if (ex.Message == "BusinessRule_000")
+            if (ex.Message == "NoValidStudentsToImport")
                 return new ResponseDTO<int?>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "El archivo Excel no contiene datos válidos para importar.",
                     Object = null
                 };
 
+            Console.WriteLine($"Error al procesar el archivo Excel de estudiantes: {ex}");
             return new ResponseDTO<int?>
             {
-                StatusCode = System.Net.HttpStatusCode.InternalServerError,
-                Message = $"Error al procesar el archivo Excel: {ex.Message}",
+                StatusCode = HttpStatusCode.InternalServerError,
+                Message = "Ocurrió un error al procesar el archivo Excel.",
                 Object = null
             };
         }

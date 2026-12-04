@@ -7,7 +7,6 @@ using Repositorio.Implementations.SchoolYears;
 using System;
 using System.Collections.Generic;
 using System.Net;
-using System.Text;
 
 namespace Repositorio.Repository.SchoolYears
 {
@@ -126,10 +125,7 @@ namespace Repositorio.Repository.SchoolYears
                     })
                     .FirstOrDefaultAsync();
 
-                if (schoolYear == null)
-                {
-                    throw new Exception("BusinessRule_000");
-                }
+                if (schoolYear == null) throw new Exception("SchoolYearNotFound");
 
                 return new ResponseDTO<SchoolYearFormReadDTO>
                 {
@@ -141,10 +137,10 @@ namespace Repositorio.Repository.SchoolYears
             catch (Exception ex)
             {
 
-                if (ex.Message == "BusinessRule_000")
+                if (ex.Message == "SchoolYearNotFound")
                     return new ResponseDTO<SchoolYearFormReadDTO>
                     {
-                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        StatusCode = HttpStatusCode.BadRequest,
                         Message = "Ciclo lectivo no encontrado.",
                         Object = null
                     };
@@ -167,7 +163,7 @@ namespace Repositorio.Repository.SchoolYears
             {
                 if (schoolYear.StartDate >= schoolYear.EndDate)
                 {
-                    throw new Exception("BusinessRule_000");
+                    throw new Exception("InvalidSchoolYearDateRange");
                 }
 
                 var existingYears = await bbdd.Set<SchoolYear>()
@@ -179,8 +175,7 @@ namespace Repositorio.Repository.SchoolYears
 
                 if (existingYears.Any())
                 {
-                    var yearsFormatted = string.Join(", ", existingYears);
-                    throw new Exception("BusinessRule_001");
+                    throw new Exception("SchoolYearAlreadyExistsForSelectedYears");
                 }
 
                 foreach (var yearNum in schoolYear.Years)
@@ -248,10 +243,10 @@ namespace Repositorio.Repository.SchoolYears
 
                         await bbdd.Set<Schedule>().AddRangeAsync(schedules);
                         await bbdd.SaveChangesAsync();
-                        await transaction.CommitAsync();
                     }
                 }
 
+                await transaction.CommitAsync();
                 return new ResponseDTO<SchoolYearPostDTO>
                 {
                     StatusCode = HttpStatusCode.Created,
@@ -263,17 +258,17 @@ namespace Repositorio.Repository.SchoolYears
             {
 
                 await transaction.RollbackAsync();
-                if (ex.Message == "BusinessRule_000")
+                if (ex.Message == "InvalidSchoolYearDateRange")
                     return new ResponseDTO<SchoolYearPostDTO>
                     {
-                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        StatusCode = HttpStatusCode.BadRequest,
                         Message = "La fecha de inicio debe ser anterior a la fecha de fin.",
                         Object = null
                     };
-                if (ex.Message == "BusinessRule_001")
+                if (ex.Message == "SchoolYearAlreadyExistsForSelectedYears")
                     return new ResponseDTO<SchoolYearPostDTO>
                     {
-                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        StatusCode = HttpStatusCode.BadRequest,
                         Message = "Ya existen registros para este año lectivo en uno o más años de cursado.",
                         Object = null
                     };
@@ -296,12 +291,12 @@ namespace Repositorio.Repository.SchoolYears
             try
             {
                 if (dates == null || dates.StartDate.Date >= dates.EndDate.Date)
-                    throw new Exception("BusinessRule_000");
+                    throw new Exception("InvalidSchoolYearDateRange");
 
                 var selectedSchoolYear = await bbdd.Set<SchoolYear>()
                     .FirstOrDefaultAsync(schoolYear => schoolYear.Id == id && schoolYear.state);
                 if (selectedSchoolYear == null)
-                    throw new Exception("BusinessRule_001");
+                    throw new Exception("SchoolYearNotFound");
 
                 var relatedSchoolYears = await bbdd.Set<SchoolYear>()
                     .Where(schoolYear => schoolYear.CurriculumId == selectedSchoolYear.CurriculumId
@@ -328,17 +323,17 @@ namespace Repositorio.Repository.SchoolYears
             {
 
                 await transaction.RollbackAsync();
-                if (ex.Message == "BusinessRule_000")
+                if (ex.Message == "InvalidSchoolYearDateRange")
                     return new ResponseDTO<string>
                     {
-                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        StatusCode = HttpStatusCode.BadRequest,
                         Message = "La fecha de inicio debe ser anterior a la fecha de fin.",
                         Object = null
                     };
-                if (ex.Message == "BusinessRule_001")
+                if (ex.Message == "SchoolYearNotFound")
                     return new ResponseDTO<string>
                     {
-                        StatusCode = System.Net.HttpStatusCode.BadRequest,
+                        StatusCode = HttpStatusCode.BadRequest,
                         Message = "Ciclo lectivo no encontrado.",
                         Object = null
                     };

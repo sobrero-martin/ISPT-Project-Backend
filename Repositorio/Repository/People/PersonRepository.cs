@@ -337,7 +337,7 @@ public class PersonRepository : IPersonRepository
         {
             var user = await userManager.FindByNameAsync(personWithCUIL.CUIL);
             if (user == null)
-                throw new Exception("BusinessRule_000");
+                throw new Exception("NotFound");
 
             if (string.IsNullOrEmpty(personWithCUIL.RoleName))
             {
@@ -375,7 +375,7 @@ public class PersonRepository : IPersonRepository
         {
 
             await transaction.RollbackAsync();
-            if (e.Message == "BusinessRule_000")
+            if (e.Message == "NotFound")
                 return new ResponseDTO<string>
                 {
                     StatusCode = System.Net.HttpStatusCode.BadRequest,

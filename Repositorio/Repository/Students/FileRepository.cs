@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.RegularExpressions;
 using BD;
 using BD.Entities;
@@ -8,6 +7,7 @@ using DTO.ENUM;
 using Microsoft.EntityFrameworkCore;
 using Repositorio.Implementations.Students;
 using File = BD.Entities.File;
+using System.Net;
 
 namespace Repositorio.Repository;
 
@@ -86,9 +86,7 @@ public class FileRepository : IFileRepository
         }
         catch (Exception e)
         {
-            Console.WriteLine("Error al intentar obtener el listado de títulos/certificados: " + e.Message);
-
-            if (e.Message.Contains("FileNotFound"))
+            if (e.Message == "FileNotFound")
                 return new ResponseDTO<FileReadDTO>()
                 {
                     StatusCode = HttpStatusCode.NotFound,
@@ -96,6 +94,7 @@ public class FileRepository : IFileRepository
                     Object = null
                 };
 
+            Console.WriteLine("Error al intentar obtener el legajo del estudiante: " + e.Message);
             return new ResponseDTO<FileReadDTO>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
@@ -117,7 +116,7 @@ public class FileRepository : IFileRepository
 
             if (curriculum == null)
             {
-                throw new Exception("BusinessRule_000");
+                throw new Exception("CurriculumNotFound");
             }
 
             var careerCode = string.Concat(curriculum.CareerName
@@ -127,7 +126,7 @@ public class FileRepository : IFileRepository
 
             if (string.IsNullOrWhiteSpace(careerCode))
             {
-                throw new Exception("BusinessRule_001");
+                throw new Exception("CareerNameCannotGenerateFileCode");
             }
 
             var currentYear = DateTime.Today.Year;
@@ -160,17 +159,17 @@ public class FileRepository : IFileRepository
         catch (Exception e)
         {
 
-            if (e.Message == "BusinessRule_000")
+            if (e.Message == "CurriculumNotFound")
                 return new ResponseDTO<string>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "El plan de estudio seleccionado no existe.",
                     Object = null
                 };
-            if (e.Message == "BusinessRule_001")
+            if (e.Message == "CareerNameCannotGenerateFileCode")
                 return new ResponseDTO<string>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "No se pudo generar el código porque la carrera no tiene palabras válidas.",
                     Object = null
                 };
@@ -190,7 +189,8 @@ public class FileRepository : IFileRepository
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
         {
-            if (await bbdd.Files.AnyAsync(f => f.Code == filePostDto.Code)) throw new Exception("DuplicatedCode");
+            if (await bbdd.Files.AnyAsync(f => f.Code == filePostDto.Code))
+                throw new Exception("DuplicateFileCode");
 
             File file = new File()
             {
@@ -220,9 +220,8 @@ public class FileRepository : IFileRepository
         catch (Exception e)
         {
             await transaction.RollbackAsync();
-            Console.WriteLine("Error al intentar crear un legajo: " + e.Message);
 
-            if (e.Message.Contains("DuplicatedCode"))
+            if (e.Message == "DuplicateFileCode")
                 return new ResponseDTO<string>()
                 {
                     StatusCode = HttpStatusCode.Conflict,
@@ -230,6 +229,7 @@ public class FileRepository : IFileRepository
                     Object = null
                 };
 
+            Console.WriteLine("Error al intentar crear un legajo: " + e.Message);
             return new ResponseDTO<string>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
@@ -244,7 +244,8 @@ public class FileRepository : IFileRepository
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
         {
-            if (await bbdd.FileCurriculum.AnyAsync(f => f.File.Code == filePostDto.Code && f.Id != filePostDto.Id)) throw new Exception("DuplicatedCode");
+            if (await bbdd.FileCurriculum.AnyAsync(f => f.File.Code == filePostDto.Code && f.Id != filePostDto.Id))
+                throw new Exception("DuplicateFileCode");
 
             var file = await bbdd.FileCurriculum.Include(fc => fc.File).
                 FirstOrDefaultAsync(f => f.Id == filePostDto.Id);
@@ -268,17 +269,15 @@ public class FileRepository : IFileRepository
         catch (Exception e)
         {
             await transaction.RollbackAsync();
-            Console.WriteLine("Error al intentar actualizar un legajo: " + e.Message);
-            Console.WriteLine(e.StackTrace);
 
-            if (e.Message.Contains("DuplicatedCode"))
+            if (e.Message == "DuplicateFileCode")
                 return new ResponseDTO<string>()
                 {
                     StatusCode = HttpStatusCode.Conflict,
                     Message = "El código de legajo ya está registrado.",
                     Object = null
                 };
-            if (e.Message.Contains("FileNotFound"))
+            if (e.Message == "FileNotFound")
                 return new ResponseDTO<string>()
                 {
                     StatusCode = HttpStatusCode.NotFound,
@@ -286,6 +285,7 @@ public class FileRepository : IFileRepository
                     Object = null
                 };
 
+            Console.WriteLine("Error al intentar actualizar un legajo: " + e.Message);
             return new ResponseDTO<string>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,

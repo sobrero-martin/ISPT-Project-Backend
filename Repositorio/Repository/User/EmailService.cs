@@ -35,7 +35,7 @@ public class EmailService : IEmailService
         {
             Console.WriteLine("EL ERROR ES DE: " + ex.Message);
             logger.LogError(ex, "Error al enviar email a {To} mediante Resend", to);
-            throw; // O manejar según la estrategia de errores del dominio
+            throw;
         }
     }
 }

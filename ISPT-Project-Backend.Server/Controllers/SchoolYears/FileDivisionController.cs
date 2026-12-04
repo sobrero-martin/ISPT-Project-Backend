@@ -43,7 +43,7 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpPut("school-year/{schoolYearId:long}/inscription-requests")]
         [Authorize(Roles = "Preceptor,Directivo")]
-        public async Task<ActionResult<ResponseDTO<string>>> ReviewInscriptionRequests(long schoolYearId, [FromBody] ReviewInscriptionRequestsDTO review)
+        public async Task<ActionResult<ResponseDTO<string>>> ReviewInscriptionRequests(long schoolYearId,  ReviewInscriptionRequestsDTO review)
         {
             var response = await fileDivisionRepository.ReviewInscriptionRequests(schoolYearId, review);
             return StatusCode((int)response.StatusCode, response);

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Repositorio.Implementations.SchoolYears;
 using System;
 using System.Collections.Generic;
-using System.Text;
+using System.Net;
 
 namespace Repositorio.Repository.SchoolYears
 {
@@ -37,9 +37,9 @@ namespace Repositorio.Repository.SchoolYears
 
                 return new ResponseDTO<List<ScheduleDTO>>
                 {
-                    StatusCode = System.Net.HttpStatusCode.OK,
-                    Object = schedules,
-                    Message = "Horarios obtenidos correctamente."
+                    StatusCode = HttpStatusCode.OK,
+                    Message = "Horarios obtenidos correctamente.",
+                    Object = schedules
 
                 };
             }
@@ -48,9 +48,9 @@ namespace Repositorio.Repository.SchoolYears
                 Console.WriteLine($"Error al obtener los horarios: {ex.Message}");
                 return new ResponseDTO<List<ScheduleDTO>>
                 {
-                    StatusCode = System.Net.HttpStatusCode.InternalServerError,
-                    Object = null,
-                    Message = "Ocurrió un error al obtener los horarios."
+                    StatusCode = HttpStatusCode.InternalServerError,
+                    Message = "Ocurrió un error al obtener los horarios.",
+                    Object = null
 
                 };
             }

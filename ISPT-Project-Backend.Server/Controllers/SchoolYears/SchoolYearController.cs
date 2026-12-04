@@ -54,7 +54,7 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpPut("{id:long}/registration-dates")]
         [Authorize(Roles = "Directivo")]
-        public async Task<ActionResult<ResponseDTO<string>>> UpdateRegistrationDates(long id, [FromBody] UpdateSchoolYearRegistrationDatesDTO dates)
+        public async Task<ActionResult<ResponseDTO<string>>> UpdateRegistrationDates(long id,  UpdateSchoolYearRegistrationDatesDTO dates)
         {
             var response = await schoolYearRepository.UpdateRegistrationDates(id, dates);
             return StatusCode((int)response.StatusCode, response);

@@ -29,11 +29,11 @@ public class AuthRepository : IAuthRepository
         {
             var user = await userManager.FindByNameAsync(authDTO.Username);
             if (user == null)
-                throw new Exception("BusinessRule_000");
+                throw new Exception("InvalidCredentials");
 
             var isPasswordValid = await userManager.CheckPasswordAsync(user, authDTO.Password);
             if (!isPasswordValid)
-                throw new Exception("BusinessRule_000");
+                throw new Exception("InvalidCredentials");
 
             var userRoles = await userManager.GetRolesAsync(user);
             var authClaims = new List<Claim>
@@ -85,14 +85,15 @@ public class AuthRepository : IAuthRepository
         {
 
             await transaction.RollbackAsync();
-            if (e.Message == "BusinessRule_000")
+            Console.WriteLine($"Error al iniciar sesión: {e.Message}");
+            if (e.Message == "InvalidCredentials")
                 return new ResponseDTO<TokenDTO>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "Usuario o contraseña incorrectos.",
                     Object = null
                 };
-            Console.WriteLine("Error en el login:" + e.Message);
+
             return new ResponseDTO<TokenDTO>()
             {
                 StatusCode = HttpStatusCode.InternalServerError,
@@ -104,31 +105,26 @@ public class AuthRepository : IAuthRepository
 
     public async Task<ResponseDTO<TokenDTO>> Refresh(TokenDTO tokenDTO)
     {
-        if (tokenDTO == null || string.IsNullOrEmpty(tokenDTO.AccessToken) ||
-            string.IsNullOrEmpty(tokenDTO.RefreshToken))
-            return new ResponseDTO<TokenDTO>()
-            {
-                StatusCode = System.Net.HttpStatusCode.BadRequest,
-                Message = "Tokens inválidos.",
-                Object = null,
-            };
-
         using var transaction = await bbdd.Database.BeginTransactionAsync();
         try
         {
+            if (tokenDTO == null || string.IsNullOrEmpty(tokenDTO.AccessToken) ||
+                string.IsNullOrEmpty(tokenDTO.RefreshToken))
+                throw new Exception("InvalidTokens");
+
             var principal = tokenService.GetPrincipalFromExpiredToken(tokenDTO.AccessToken);
             var username = principal?.FindFirst("Username")?.Value;
 
             if (username == null)
-                throw new Exception("BusinessRule_000");
+                throw new Exception("InvalidAccessToken");
 
             var user = await userManager.FindByNameAsync(username);
             if (user == null)
-                throw new Exception("BusinessRule_001");
+                throw new Exception("UserNotFound");
 
             var savedRefreshToken = await userManager.GetAuthenticationTokenAsync(user, "JWTAuth", "RefreshToken");
             if (savedRefreshToken != tokenDTO.RefreshToken)
-                throw new Exception("BusinessRule_002");
+                throw new Exception("InvalidRefreshToken");
 
             var tokenMetadataClaims = new HashSet<string>
             {
@@ -166,24 +162,31 @@ public class AuthRepository : IAuthRepository
         {
 
             await transaction.RollbackAsync();
-            if (ex.Message == "BusinessRule_000")
+            if (ex.Message == "InvalidTokens")
                 return new ResponseDTO<TokenDTO>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
+                    Message = "Tokens inválidos.",
+                    Object = null
+                };
+            if (ex.Message == "InvalidAccessToken")
+                return new ResponseDTO<TokenDTO>
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "Access Token inválido.",
                     Object = null
                 };
-            if (ex.Message == "BusinessRule_001")
+            if (ex.Message == "UserNotFound")
                 return new ResponseDTO<TokenDTO>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "Usuario no encontrado.",
                     Object = null
                 };
-            if (ex.Message == "BusinessRule_002")
+            if (ex.Message == "InvalidRefreshToken")
                 return new ResponseDTO<TokenDTO>
                 {
-                    StatusCode = System.Net.HttpStatusCode.BadRequest,
+                    StatusCode = HttpStatusCode.BadRequest,
                     Message = "Refresh Token inválido o expirado.",
                     Object = null
                 };
@@ -218,10 +221,11 @@ public class AuthRepository : IAuthRepository
                     if (user != null && savedRefreshToken == tokenDTO.RefreshToken)
                     {
                         await userManager.RemoveAuthenticationTokenAsync(user, "JWTAuth", "RefreshToken");
-                        await transaction.CommitAsync();
                     }
                 }
             }
+
+            await transaction.CommitAsync();
 
             return new ResponseDTO<string>
             {

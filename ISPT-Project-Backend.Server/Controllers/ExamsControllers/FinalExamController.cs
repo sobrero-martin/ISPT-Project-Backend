@@ -2,7 +2,6 @@ using DTO.DTOs.DTO_Response;
 using DTO.DTOs.ExamDTO;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Repositorio.Implementations.Careers;
 using Repositorio.Implementations.Exams;
 
 namespace ISPT_Project_Backend.Server.Controllers
@@ -32,7 +31,7 @@ namespace ISPT_Project_Backend.Server.Controllers
             var response = await finalExamRepository.GetFull(teacherPersonId);
             return StatusCode((int)response.StatusCode, response);
         }
-        
+
         [HttpGet("{id:long}")]
         [Authorize(Roles = "Directivo,Preceptor,Docente")]
         public async Task<ActionResult<ResponseDTO<FinalExamDetailReadDTO>>> GetFinalExamById(long id)
@@ -53,6 +52,7 @@ namespace ISPT_Project_Backend.Server.Controllers
         public async Task<ActionResult<ResponseDTO<List<StudentFinalExamOptionDTO>>>> GetStudentOptions(long fileDivisionId)
         {
             if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var studentPersonId)) return Unauthorized();
+
             var response = await finalExamRepository.GetStudentOptions(fileDivisionId, studentPersonId);
             return StatusCode((int)response.StatusCode, response);
         }
@@ -74,9 +74,10 @@ namespace ISPT_Project_Backend.Server.Controllers
 
         [HttpPut("{id:long}/students/{fileDivisionId:long}/grade")]
         [Authorize(Roles = "Docente")]
-        public async Task<ActionResult<ResponseDTO<string>>> SaveStudentGrade(long id, long fileDivisionId, [FromBody] IEFIGradeDTO dto)
+        public async Task<ActionResult<ResponseDTO<string>>> SaveStudentGrade(long id, long fileDivisionId, IEFIGradeDTO dto)
         {
             if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var teacherPersonId)) return Unauthorized();
+
             var response = await finalExamRepository.SaveStudentGrade(id, fileDivisionId, dto.Grade, teacherPersonId);
             return StatusCode((int)response.StatusCode, response);
         }
@@ -86,6 +87,7 @@ namespace ISPT_Project_Backend.Server.Controllers
         public async Task<ActionResult<ResponseDTO<string>>> RegisterStudent(long id, long fileDivisionId)
         {
             if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var studentPersonId)) return Unauthorized();
+
             var response = await finalExamRepository.RegisterStudent(id, fileDivisionId, studentPersonId);
             return StatusCode((int)response.StatusCode, response);
         }
@@ -95,6 +97,7 @@ namespace ISPT_Project_Backend.Server.Controllers
         public async Task<ActionResult<ResponseDTO<string>>> CancelStudentRegistration(long id, long fileDivisionId)
         {
             if (!long.TryParse(User.FindFirst("PersonId")?.Value, out var studentPersonId)) return Unauthorized();
+
             var response = await finalExamRepository.CancelStudentRegistration(id, fileDivisionId, studentPersonId);
             return StatusCode((int)response.StatusCode, response);
         }
@@ -106,7 +109,7 @@ namespace ISPT_Project_Backend.Server.Controllers
             var response = await finalExamRepository.Post(exam);
             return StatusCode((int)response.StatusCode, response);
         }
-        
+
         [HttpPut]
         [Authorize(Roles = "Directivo")]
         public async Task<ActionResult<ResponseDTO<string>>> Put(FinalExamPostDTO exam)

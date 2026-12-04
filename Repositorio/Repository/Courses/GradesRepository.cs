@@ -20,7 +20,7 @@ public class GradesRepository : IGradesRepository
             var evaluation = await bbdd.DivisionExams.AsNoTracking()
                 .FirstOrDefaultAsync(e => e.Id == evaluationId && e.state);
             if (evaluation == null)
-                throw new Exception("BusinessRule_000");
+                throw new Exception("NotFound");
 
             var recoveryStudentIds = evaluation.Type == DTO.ENUM.EnumExamTypes.Recuperatorio
                 ? await bbdd.DivisionExamRecoveryStudents.AsNoTracking()
@@ -28,6 +28,7 @@ public class GradesRepository : IGradesRepository
                     .Select(item => item.FileDivisionId)
                     .ToListAsync()
                 : null;
+
             var rows = await bbdd.FileDivisions.AsNoTracking()
                 .Where(fd => fd.DivisionId == evaluation.DivisionId && fd.state && fd.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado)
                 .OrderBy(fd => fd.FileCurriculum.File.Code)
@@ -47,13 +48,17 @@ public class GradesRepository : IGradesRepository
 
             if (recoveryStudentIds != null)
                 rows = rows.Where(row => recoveryStudentIds.Contains(row.FileDivisionId)).ToList();
-            return Ok(rows, "Estudiantes y notas cargados.");
 
+            return new ResponseDTO<List<CourseGradeDTO>>()
+            {
+                StatusCode = HttpStatusCode.OK,
+                Message = "Estudiantes y notas cargados.",
+                Object = rows
+            };
         }
         catch (Exception ex)
         {
-
-            if (ex.Message == "BusinessRule_000")
+            if (ex.Message == "NotFound")
                 return new ResponseDTO<List<CourseGradeDTO>>
                 {
                     StatusCode = System.Net.HttpStatusCode.BadRequest,
@@ -77,11 +82,16 @@ public class GradesRepository : IGradesRepository
         {
             var evaluation = await bbdd.DivisionExams.FirstOrDefaultAsync(e => e.Id == evaluationId && e.state);
             if (evaluation == null)
-                throw new Exception("BusinessRule_000");
+                throw new Exception("NotFound");
+
+            if (await bbdd.Divisions.AnyAsync(division => division.Id == evaluation.DivisionId
+                && division.DivisionState == "Closed"))
+                throw new Exception("DivisionClosed");
 
             var enrollments = await bbdd.FileDivisions
                 .Where(fd => fd.DivisionId == evaluation.DivisionId && fd.state && fd.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado)
                 .ToListAsync();
+
             var enrollmentIds = enrollments.Select(enrollment => enrollment.Id).ToList();
             var existingGrades = await bbdd.Grades.Where(g => g.DivisionExamId == evaluationId && g.state).ToListAsync();
             var registeredRecoveryStudentIds = evaluation.Type == DTO.ENUM.EnumExamTypes.Recuperatorio
@@ -94,9 +104,8 @@ public class GradesRepository : IGradesRepository
                 if (!enrollmentIds.Contains(update.FileDivisionId)
                     || (registeredRecoveryStudentIds != null && !registeredRecoveryStudentIds.Contains(update.FileDivisionId))
                     || (update.Grade.HasValue && (update.Grade < 1 || update.Grade > 10)))
-                    throw new Exception("BusinessRule_001");
+                    throw new Exception("NotValid");
             }
-
 
             foreach (var update in grades)
             {
@@ -141,21 +150,33 @@ public class GradesRepository : IGradesRepository
 
             await bbdd.SaveChangesAsync();
             await transaction.CommitAsync();
-            return Ok("Notas guardadas.", "Notas guardadas correctamente.");
+            return new ResponseDTO<string>()
+            {
+                StatusCode = HttpStatusCode.OK,
+                Message = "Notas guardadas correctamente.",
+                Object = "Notas guardadas."
+            };
 
         }
         catch (Exception ex)
         {
 
             await transaction.RollbackAsync();
-            if (ex.Message == "BusinessRule_000")
+            if (ex.Message == "DivisionClosed")
+                return new ResponseDTO<string>
+                {
+                    StatusCode = HttpStatusCode.Conflict,
+                    Message = "El curso está cerrado y no admite cambios.",
+                    Object = null
+                };
+            if (ex.Message == "NotFound")
                 return new ResponseDTO<string>
                 {
                     StatusCode = System.Net.HttpStatusCode.BadRequest,
                     Message = "No se encontró la instancia evaluativa.",
                     Object = null
                 };
-            if (ex.Message == "BusinessRule_001")
+            if (ex.Message == "NotValid")
                 return new ResponseDTO<string>
                 {
                     StatusCode = System.Net.HttpStatusCode.BadRequest,
@@ -171,6 +192,4 @@ public class GradesRepository : IGradesRepository
             };
         }
     }
-
-    private static ResponseDTO<T> Ok<T>(T value, string message) => new() { Object = value, Message = message, StatusCode = HttpStatusCode.OK };
 }

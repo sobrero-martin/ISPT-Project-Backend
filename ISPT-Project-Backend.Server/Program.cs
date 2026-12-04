@@ -102,8 +102,8 @@ builder.Services.AddScoped<IFinalExamRepository, FinalExamRepository>();
 builder.Services.AddScoped<IIEFIRepository, IEFIRepository>();
 builder.Services.AddScoped<INewsRepository, NewsRepository>();
 
-builder.Services.AddScoped<ITeacherCourses, TeacherCourses>();
-builder.Services.AddScoped<IStudentCourses, StudentCourses>();
+builder.Services.AddScoped<ITeacherCoursesRepository, TeacherCoursesRepository>();
+builder.Services.AddScoped<IStudentCoursesRepository, StudentCoursesRepository>();
 builder.Services.AddScoped<IDivisionExamRepository, DivisionExamRepository>();
 builder.Services.AddScoped<IGradesRepository, GradesRepository>();
 builder.Services.AddScoped<IAttendanceRepository, AttendanceRepository>();
@@ -117,10 +117,16 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("ReactPolicy", policy =>
     {
-        policy
-            .AllowAnyOrigin()
-            .AllowAnyHeader()
-            .AllowAnyMethod();
+        policy.AllowAnyHeader().AllowAnyMethod();
+
+        var isRunningOnRender = !string.IsNullOrWhiteSpace(builder.Configuration["RENDER"]);
+        if (builder.Environment.IsDevelopment() && !isRunningOnRender)
+        {
+            policy.AllowAnyOrigin();
+            return;
+        }
+
+        policy.WithOrigins("https://ispt-project-frontend.vercel.app");
     });
 });
 

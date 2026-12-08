@@ -126,7 +126,17 @@ namespace Repositorio.Repository.Careers
             using var transaction = await bbdd.Database.BeginTransactionAsync();
             try
             {
+                if (scheduleTemplateDTO.EndTime < scheduleTemplateDTO.StartTime)
+                {
+                    throw new Exception("InvalidScheduleTime");
+                }
+
                 conflictMessage = await GetActiveTitularScheduleConflict(
+                    divisionTemplateId,
+                    scheduleTemplateDTO.Day,
+                    scheduleTemplateDTO.StartTime,
+                    scheduleTemplateDTO.EndTime);
+                conflictMessage ??= await GetSamePlanDivisionScheduleConflict(
                     divisionTemplateId,
                     scheduleTemplateDTO.Day,
                     scheduleTemplateDTO.StartTime,
@@ -160,6 +170,13 @@ namespace Repositorio.Repository.Careers
             {
 
                 await transaction.RollbackAsync();
+                if (ex.Message == "InvalidScheduleTime")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.BadRequest,
+                        Message = "La hora de fin no puede ser anterior a la hora de inicio.",
+                        Object = null
+                    };
                 if (ex.Message == "ScheduleConflict")
                     return new ResponseDTO<string>
                     {
@@ -189,9 +206,20 @@ namespace Repositorio.Repository.Careers
                     .FirstOrDefaultAsync(s => s.Id == scheduleTemplateId);
 
                 if (existingScheduleTemplate == null) throw new Exception("NotFound");
+
+                if (scheduleTemplateDTO.EndTime < scheduleTemplateDTO.StartTime)
+                {
+                    throw new Exception("InvalidScheduleTime");
+                }
                 
 
                 conflictMessage = await GetActiveTitularScheduleConflict(
+                    existingScheduleTemplate.DivisionTemplateId,
+                    scheduleTemplateDTO.Day,
+                    scheduleTemplateDTO.StartTime,
+                    scheduleTemplateDTO.EndTime,
+                    scheduleTemplateId);
+                conflictMessage ??= await GetSamePlanDivisionScheduleConflict(
                     existingScheduleTemplate.DivisionTemplateId,
                     scheduleTemplateDTO.Day,
                     scheduleTemplateDTO.StartTime,
@@ -216,6 +244,13 @@ namespace Repositorio.Repository.Careers
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
+                if (ex.Message == "InvalidScheduleTime")
+                    return new ResponseDTO<string>
+                    {
+                        StatusCode = HttpStatusCode.BadRequest,
+                        Message = "La hora de fin no puede ser anterior a la hora de inicio.",
+                        Object = null
+                    };
                 if (ex.Message == "NotFound")
                     return new ResponseDTO<string>
                     {
@@ -294,6 +329,49 @@ namespace Repositorio.Repository.Careers
             if (conflict == null) return null;
 
             return $"El horario se superpone con el de {conflict.TeacherName} en {conflict.SubjectName} ({conflict.DivisionName}) de la carrera {conflict.CareerName}.";
+        }
+
+        private async Task<string?> GetSamePlanDivisionScheduleConflict(
+            long divisionTemplateId,
+            string? day,
+            TimeOnly startTime,
+            TimeOnly endTime,
+            long? excludedScheduleTemplateId = null)
+        {
+            var targetDivision = await bbdd.Set<DivisionTemplate>()
+                .AsNoTracking()
+                .Where(division => division.Id == divisionTemplateId)
+                .Select(division => new
+                {
+                    division.Name,
+                    division.Subject!.CurriculumId,
+                    SubjectYear = division.Subject.Year
+                })
+                .FirstOrDefaultAsync();
+
+            if (targetDivision == null) return null;
+
+            var conflict = await bbdd.Set<ScheduleTemplate>()
+                .AsNoTracking()
+                .Where(schedule => schedule.state
+                    && schedule.DivisionTemplateId != divisionTemplateId
+                    && schedule.Day == day
+                    && schedule.StartTime < endTime
+                    && schedule.EndTime > startTime
+                    && (!excludedScheduleTemplateId.HasValue || schedule.Id != excludedScheduleTemplateId.Value)
+                    && schedule.DivisionTemplate!.Name == targetDivision.Name
+                    && schedule.DivisionTemplate.Subject!.CurriculumId == targetDivision.CurriculumId
+                    && schedule.DivisionTemplate.Subject.Year == targetDivision.SubjectYear)
+                .Select(schedule => new
+                {
+                    SubjectName = schedule.DivisionTemplate!.Subject!.Name,
+                    DivisionName = schedule.DivisionTemplate.Name
+                })
+                .FirstOrDefaultAsync();
+
+            if (conflict == null) return null;
+
+            return $"El horario se superpone con la división {conflict.DivisionName} de la materia {conflict.SubjectName} del mismo año dentro del plan de estudio.";
         }
     }
 }

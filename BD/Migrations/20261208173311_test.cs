@@ -1126,7 +1126,7 @@ namespace BD.Migrations
             migrationBuilder.InsertData(
                 table: "AspNetUsers",
                 columns: new[] { "Id", "AccessFailedCount", "ConcurrencyStamp", "Email", "EmailConfirmed", "LockoutEnabled", "LockoutEnd", "NormalizedEmail", "NormalizedUserName", "PasswordHash", "PhoneNumber", "PhoneNumberConfirmed", "SecurityStamp", "TwoFactorEnabled", "UserName" },
-                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "9132aa75-dcda-4cb3-b96e-7a983a8f7139", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAEDkD+OtEE1wsfVXMqPCDEwcKdy62CBPtxDLkKTbTjm1XtKi85QmCww1fpLEZ8pdLwQ==", null, false, "088d963c-8c47-4857-9619-109b1e853940", false, "SuperadminISPT-2026" });
+                values: new object[] { "ae65a54a-aab5-4d0c-aa17-554334b49e8c", 0, "5395101d-0875-42b4-b9cb-769984a2c91d", "", true, false, null, "", "SUPERADMINISPT-2026", "AQAAAAIAAYagAAAAEHrM67oLSKXSi4pWm0pXv2XmI8ROS2PUeGP6d2pSz2anxCax9l2QQFyMcybQyYuq0w==", null, false, "fb7d05ad-d67a-445b-8e35-a6c88f843bd2", false, "SuperadminISPT-2026" });
 
             migrationBuilder.InsertData(
                 table: "AspNetUserRoles",

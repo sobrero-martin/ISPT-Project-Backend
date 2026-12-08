@@ -1465,15 +1465,15 @@ namespace BD.Migrations
                         {
                             Id = "ae65a54a-aab5-4d0c-aa17-554334b49e8c",
                             AccessFailedCount = 0,
-                            ConcurrencyStamp = "9132aa75-dcda-4cb3-b96e-7a983a8f7139",
+                            ConcurrencyStamp = "5395101d-0875-42b4-b9cb-769984a2c91d",
                             Email = "",
                             EmailConfirmed = true,
                             LockoutEnabled = false,
                             NormalizedEmail = "",
                             NormalizedUserName = "SUPERADMINISPT-2026",
-                            PasswordHash = "AQAAAAIAAYagAAAAEDkD+OtEE1wsfVXMqPCDEwcKdy62CBPtxDLkKTbTjm1XtKi85QmCww1fpLEZ8pdLwQ==",
+                            PasswordHash = "AQAAAAIAAYagAAAAEHrM67oLSKXSi4pWm0pXv2XmI8ROS2PUeGP6d2pSz2anxCax9l2QQFyMcybQyYuq0w==",
                             PhoneNumberConfirmed = false,
-                            SecurityStamp = "088d963c-8c47-4857-9619-109b1e853940",
+                            SecurityStamp = "fb7d05ad-d67a-445b-8e35-a6c88f843bd2",
                             TwoFactorEnabled = false,
                             UserName = "SuperadminISPT-2026"
                         });

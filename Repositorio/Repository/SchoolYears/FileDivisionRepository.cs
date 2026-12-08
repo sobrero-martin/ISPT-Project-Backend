@@ -124,6 +124,11 @@ namespace Repositorio.Repository.SchoolYears
                         request.FileCurriculum.File.Student.Lastname,
                         request.Id,
                         SubjectName = request.Division!.DivisionTemplate!.Subject!.Name,
+                        IsSubjectApproved = bbdd.FileDivisions.Any(approvedEnrollment =>
+                            approvedEnrollment.state
+                            && approvedEnrollment.FileCurriculumId == request.FileCurriculumId
+                            && approvedEnrollment.Division!.DivisionTemplate!.SubjectId == request.Division.DivisionTemplate.SubjectId
+                            && approvedEnrollment.StudentFileSubjectStatus == EnumStudentFileSubjectStatus.Aprobado),
                         DivisionName = request.Division.DivisionTemplate.Name,
                         Status = request.FileDivisionAdmitedStatus
                     })
@@ -150,7 +155,8 @@ namespace Repositorio.Repository.SchoolYears
                             FileDivisionId = request.Id,
                             SubjectName = request.SubjectName,
                             DivisionName = request.DivisionName,
-                            Status = request.Status
+                            Status = request.Status,
+                            IsSubjectApproved = request.IsSubjectApproved
                         }).ToList()
                     })
                     .ToList();

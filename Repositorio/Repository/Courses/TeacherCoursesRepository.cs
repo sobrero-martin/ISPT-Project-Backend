@@ -29,6 +29,8 @@ public class TeacherCoursesRepository : ITeacherCoursesRepository
                 {
                     DivisionId = d.Id,
                     IsClosed = d.DivisionState == "Closed",
+                    IsPractical = bbdd.Correlatives.Any(correlative =>
+                        correlative.SubjectId == d.DivisionTemplate!.SubjectId && correlative.IsMandatory),
                     Division = d.DivisionTemplate!.Name,
                     Subject = d.DivisionTemplate.Subject!.Name,
                     ContactHour = d.DivisionTemplate.Subject!.ContactHour,
@@ -401,6 +403,12 @@ public class TeacherCoursesRepository : ITeacherCoursesRepository
             var enrollments = await bbdd.FileDivisions
                 .Where(fd => fd.DivisionId == divisionId && fd.state && fd.FileDivisionAdmitedStatus == DTO.ENUM.EnumFileDivisionAdmitedStatus.Aceptado)
                 .ToListAsync();
+            var subjectId = await bbdd.DivisionTemplates
+                .Where(template => template.Id == division.DivisionTemplateId)
+                .Select(template => template.SubjectId)
+                .FirstAsync();
+            var isPractical = await bbdd.Correlatives
+                .AnyAsync(correlative => correlative.SubjectId == subjectId && correlative.IsMandatory);
             var exams = await bbdd.DivisionExams.Where(e => e.DivisionId == divisionId && e.state).ToListAsync();
             var examIds = exams.Select(exam => exam.Id).ToList();
             var enrollmentIds = enrollments.Select(fd => fd.Id).ToList();
@@ -416,7 +424,7 @@ public class TeacherCoursesRepository : ITeacherCoursesRepository
                 .Where(item => examIds.Contains(item.DivisionExamId)
                     && enrollmentIds.Contains(item.FileDivisionId))
                 .ToListAsync();
-            var expirationDate = DateTime.Today.AddYears(2);
+            var expirationDate = DateTime.Today.AddMonths(isPractical ? 6 : 24);
 
             foreach (var enrollment in enrollments)
             {
@@ -424,12 +432,12 @@ public class TeacherCoursesRepository : ITeacherCoursesRepository
                     continue;
 
                 var calculatedStatus = CourseStatusCalculator.Calculate(
-                    enrollment.Id, exams, grades, recoveryStudents, attendance);
+                    enrollment.Id, exams, grades, recoveryStudents, attendance, isPractical);
                 enrollment.StudentFileSubjectStatus = calculatedStatus == DTO.ENUM.EnumStudentFileSubjectStatus.SinCursar
                     ? DTO.ENUM.EnumStudentFileSubjectStatus.Libre
                     : calculatedStatus;
-                enrollment.StudentSubjectDateExpiration = enrollment.StudentFileSubjectStatus is DTO.ENUM.EnumStudentFileSubjectStatus.Regular
-                    or DTO.ENUM.EnumStudentFileSubjectStatus.Promocional
+                enrollment.StudentSubjectDateExpiration = enrollment.StudentFileSubjectStatus == DTO.ENUM.EnumStudentFileSubjectStatus.Regular
+                    || (!isPractical && enrollment.StudentFileSubjectStatus == DTO.ENUM.EnumStudentFileSubjectStatus.Promocional)
                     ? expirationDate
                     : null;
             }

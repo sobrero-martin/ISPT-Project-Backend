@@ -12,7 +12,8 @@ internal static class CourseStatusCalculator
         IReadOnlyCollection<DivisionExam> evaluations,
         IEnumerable<Grade> grades,
         IEnumerable<DivisionExamRecoveryStudent> recoveryStudents,
-        IEnumerable<Attendance> attendance)
+        IEnumerable<Attendance> attendance,
+        bool isPractical = false)
     {
         var studentGrades = grades.Where(grade => grade.FileDivisionId == fileDivisionId && grade.state).ToList();
         var studentAttendance = attendance.Where(item => item.FileDivisionId == fileDivisionId).ToList();
@@ -29,7 +30,7 @@ internal static class CourseStatusCalculator
         if (!hasGrades && studentAttendance.Count == 0)
             return EnumStudentFileSubjectStatus.SinCursar;
 
-        if (enoughAttendance && hasAllEvaluationsGraded && gradesForEvaluations.All(grade => grade >= 7))
+        if (!isPractical && enoughAttendance && hasAllEvaluationsGraded && gradesForEvaluations.All(grade => grade >= 7))
             return EnumStudentFileSubjectStatus.Promocional;
         if (enoughAttendance && hasGrades && gradesForEvaluations.All(grade => grade >= 4))
             return EnumStudentFileSubjectStatus.Regular;

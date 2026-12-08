@@ -10,4 +10,5 @@ public class TeacherCoursesDTO
     public string Division { get; set; }
     public long DivisionId { get; set; }
     public bool IsClosed { get; set; }
+    public bool IsPractical { get; set; }
 }

@@ -8,4 +8,5 @@ public class InscriptionRequestDivisionDTO
     public string SubjectName { get; set; } = string.Empty;
     public string DivisionName { get; set; } = string.Empty;
     public EnumFileDivisionAdmitedStatus Status { get; set; }
+    public bool IsSubjectApproved { get; set; }
 }
